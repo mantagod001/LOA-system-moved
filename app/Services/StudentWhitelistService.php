@@ -83,6 +83,87 @@ class StudentWhitelistService
     }
 
     /**
+     * Read a file without saving it, so the Registrar can check the rows first.
+     *
+     * @return array{added: int, updated: int, skipped: int, rows: list<array{student_id: string, first_name: string, middle_name: string, last_name: string, email: string, contact_number: string, result: string, note: string, payload: array<string, string>}>}
+     */
+    public function preview(UploadedFile $file): array
+    {
+        $rows = $this->readRows($file);
+        $headers = array_shift($rows);
+        if (! is_array($headers) || $this->rowIsBlank($headers)) {
+            throw new InvalidArgumentException('The file is empty.');
+        }
+
+        $headers[0] = preg_replace('/^\xEF\xBB\xBF/', '', (string) ($headers[0] ?? '')) ?? (string) ($headers[0] ?? '');
+        $map = $this->headerMap($headers);
+
+        $hasSplitName = isset($map['first_name'], $map['middle_name'], $map['last_name']);
+        $hasFullName = isset($map['name']);
+
+        if (! isset($map['student_id']) || (! $hasSplitName && ! $hasFullName)) {
+            throw new InvalidArgumentException('The file must include student_id, first_name, middle_name, and last_name.');
+        }
+
+        $summary = ['added' => 0, 'updated' => 0, 'skipped' => 0, 'rows' => []];
+
+        foreach ($rows as $row) {
+            if ($this->rowIsBlank($row)) {
+                continue;
+            }
+
+            $studentId = StudentId::normalize($this->cell($row, $map['student_id']));
+            $email = isset($map['email']) ? trim((string) $this->cell($row, $map['email'])) : '';
+            $contact = isset($map['contact']) ? trim((string) $this->cell($row, $map['contact'])) : '';
+            $parts = $this->namePartsFromRow($row, $map);
+
+            if ($studentId === null || ! filled($parts['first_name']) || ! filled($parts['middle_name']) || ! filled($parts['last_name'])) {
+                $summary['skipped']++;
+                $summary['rows'][] = [
+                    'student_id' => $studentId ?? '',
+                    'first_name' => $parts['first_name'],
+                    'middle_name' => $parts['middle_name'],
+                    'last_name' => $parts['last_name'],
+                    'email' => $email,
+                    'contact_number' => $contact,
+                    'result' => 'skip',
+                    'note' => 'Missing student number or name',
+                    'payload' => [],
+                ];
+                continue;
+            }
+
+            $existing = StudentWhitelist::query()->where('student_id', $studentId)->first();
+            $payload = [
+                'first_name' => $parts['first_name'],
+                'middle_name' => $parts['middle_name'],
+                'last_name' => $parts['last_name'],
+            ];
+            if ($email !== '') {
+                $payload['email'] = $email;
+            }
+            if ($contact !== '') {
+                $payload['contact_number'] = $contact;
+            }
+
+            $summary[$existing ? 'updated' : 'added']++;
+            $summary['rows'][] = [
+                'student_id' => $studentId,
+                'first_name' => $parts['first_name'],
+                'middle_name' => $parts['middle_name'],
+                'last_name' => $parts['last_name'],
+                'email' => $email !== '' ? $email : (string) ($existing->email ?? ''),
+                'contact_number' => $contact !== '' ? $contact : (string) ($existing->contact_number ?? ''),
+                'result' => $existing ? 'update' : 'new',
+                'note' => $existing ? 'Will update this student' : 'Will add this student',
+                'payload' => $payload,
+            ];
+        }
+
+        return $summary;
+    }
+
+    /**
      * @return list<list<string|null>>
      */
     private function readRows(UploadedFile $file): array

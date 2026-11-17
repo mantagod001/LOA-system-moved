@@ -225,6 +225,83 @@ class StudentWhitelistTest extends TestCase
         ]);
     }
 
+    public function test_registrar_can_filter_export_preview_and_delete_a_row(): void
+    {
+        $this->seed();
+        Storage::fake('local');
+
+        $registrar = User::factory()->create([
+            'role' => UserRole::Registrar,
+            'department_id' => null,
+        ]);
+
+        StudentWhitelist::query()->create([
+            'student_id' => '2021-0001',
+            'first_name' => 'Juan',
+            'middle_name' => 'Dela',
+            'last_name' => 'Cruz',
+            'email' => 'juan@evsu.edu.ph',
+        ]);
+        StudentWhitelist::query()->create([
+            'student_id' => '2021-0002',
+            'first_name' => 'Maria',
+            'middle_name' => 'Perez',
+            'last_name' => 'Santos',
+            'email' => null,
+        ]);
+
+        $this->actingAs($registrar)
+            ->get(route('staff.students.index', ['q' => 'Maria']))
+            ->assertOk()
+            ->assertSee('2021-0002')
+            ->assertDontSee('juan@evsu.edu.ph');
+
+        $export = $this->actingAs($registrar)
+            ->get(route('staff.students.export', ['q' => 'Juan']));
+        $export->assertOk();
+        $this->assertStringContainsString('juan@evsu.edu.ph', $export->streamedContent());
+        $this->assertStringNotContainsString('2021-0002', $export->streamedContent());
+
+        $csv = implode("\n", [
+            'student_id,first_name,middle_name,last_name,email',
+            '2021-0003,Ana,Reyes,Lopez,ana@evsu.edu.ph',
+        ]);
+
+        $this->actingAs($registrar)
+            ->post(route('staff.students.preview'), ['csv' => $this->csvFile($csv)])
+            ->assertRedirect(route('staff.students.preview.show'));
+
+        $this->actingAs($registrar)
+            ->get(route('staff.students.preview.show'))
+            ->assertOk()
+            ->assertSee('Will add this student')
+            ->assertSee('2021-0003');
+
+        $token = session('student_list_preview')['token'];
+
+        $this->actingAs($registrar)
+            ->post(route('staff.students.store'), ['preview_token' => $token])
+            ->assertRedirect(route('staff.students.index'))
+            ->assertSessionHas('status');
+
+        $this->assertDatabaseHas('student_whitelist', [
+            'student_id' => '2021-0003',
+            'email' => 'ana@evsu.edu.ph',
+        ]);
+
+        $juan = StudentWhitelist::query()->where('student_id', '2021-0001')->firstOrFail();
+        $this->actingAs($registrar)
+            ->delete(route('staff.students.destroy', $juan))
+            ->assertRedirect();
+        $this->assertDatabaseMissing('student_whitelist', ['student_id' => '2021-0001']);
+
+        $maria = StudentWhitelist::query()->where('student_id', '2021-0002')->firstOrFail();
+        $head = User::factory()->create(['role' => UserRole::DepartmentHead]);
+        $this->actingAs($head)
+            ->delete(route('staff.students.destroy', $maria))
+            ->assertForbidden();
+    }
+
     private function csvFile(string $contents, string $name = 'students.csv'): UploadedFile
     {
         return UploadedFile::fake()->createWithContent($name, $contents);

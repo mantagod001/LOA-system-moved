@@ -70,7 +70,11 @@ Route::middleware('auth')->group(function () {
     Route::patch('/staff/profile',        [ProfileController::class, 'updateName'])->name('staff.profile.name');
 
     Route::get('/staff/students', [StudentWhitelistController::class, 'index'])->name('staff.students.index');
+    Route::get('/staff/students/export', [StudentWhitelistController::class, 'export'])->name('staff.students.export');
+    Route::post('/staff/students/preview', [StudentWhitelistController::class, 'preview'])->name('staff.students.preview');
+    Route::get('/staff/students/preview', [StudentWhitelistController::class, 'showPreview'])->name('staff.students.preview.show');
     Route::post('/staff/students', [StudentWhitelistController::class, 'store'])->name('staff.students.store');
+    Route::delete('/staff/students/{student}', [StudentWhitelistController::class, 'destroy'])->name('staff.students.destroy');
 
     // LOA detail / approve / reject / PDF download (dept-scoped)
     Route::middleware('dept.scope')->group(function () {
