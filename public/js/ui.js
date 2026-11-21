@@ -472,7 +472,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 examples?.classList.add('hidden');
             });
         });
-        const runBtn = grammarBox.querySelector('[data-grammar-run]');
+        const paraphraseBtn = grammarBox.querySelector('[data-paraphrase-run]');
+        const btnLabel = grammarBox.querySelector('[data-btn-label]');
         const status = grammarBox.querySelector('[data-grammar-status]');
         const preview = grammarBox.querySelector('[data-grammar-preview]');
         const suggested = grammarBox.querySelector('[data-grammar-suggested]');
@@ -489,15 +490,25 @@ document.addEventListener('DOMContentLoaded', () => {
             status.classList.toggle('text-maroon-700', !isError);
         };
 
-        runBtn?.addEventListener('click', async () => {
+        let waitTimer = null;
+
+        paraphraseBtn?.addEventListener('click', async () => {
             const text = (source?.value || '').trim();
             if (!text) {
-                setStatus('Write a reason first, then check grammar.', true);
+                setStatus('Please write a brief reason first, then tap polish.', true);
                 return;
             }
-            runBtn.disabled = true;
-            setStatus('Checking grammar…');
+
+            paraphraseBtn.disabled = true;
+            if (btnLabel) btnLabel.textContent = 'Polishing wording…';
+            setStatus('✨ Polishing your sentences with AI… please wait a few seconds.');
             preview?.classList.add('hidden');
+
+            // Friendly progressive update if it takes a bit of time
+            waitTimer = setTimeout(() => {
+                setStatus('✨ Still polishing your wording, almost ready…');
+            }, 4500);
+
             try {
                 const response = await fetch(url, {
                     method: 'POST',
@@ -507,24 +518,39 @@ document.addEventListener('DOMContentLoaded', () => {
                         'X-CSRF-TOKEN': csrf,
                         'X-Requested-With': 'XMLHttpRequest',
                     },
-                    body: JSON.stringify({ text: source.value }),
+                    body: JSON.stringify({ text, mode: 'paraphrase' }),
                 });
+                clearTimeout(waitTimer);
+
                 const data = await response.json().catch(() => ({}));
                 if (!response.ok) {
-                    setStatus(data.message || 'Grammar check is not available right now.', true);
+                    let friendlyMsg = data.message;
+                    if (response.status === 419) {
+                        friendlyMsg = 'Your session has expired. Please refresh the page and try again.';
+                    } else if (response.status === 429) {
+                        friendlyMsg = 'Request limit reached. Please wait a moment before trying again.';
+                    } else if (response.status === 403 || response.status === 401) {
+                        friendlyMsg = data.message || 'Your form link or session has expired. Please refresh or request a new code.';
+                    } else if (!friendlyMsg || response.status >= 500) {
+                        friendlyMsg = 'The AI assistant is temporarily unavailable. You can still submit your own wording.';
+                    }
+                    setStatus(friendlyMsg, true);
                     return;
                 }
                 if (!data.changed) {
-                    setStatus('No grammar changes suggested.');
+                    setStatus('Your reason is already clear and formal!');
                     return;
                 }
                 if (suggested) suggested.textContent = data.suggested;
                 preview?.classList.remove('hidden');
-                setStatus(`${data.fixes || 1} suggestion${(data.fixes || 1) === 1 ? '' : 's'}. Review below.`);
+                setStatus('Formal wording ready. Review the suggestion below.');
             } catch (e) {
-                setStatus('Grammar check is not available right now. You can still submit.', true);
+                clearTimeout(waitTimer);
+                setStatus('The AI assistant is temporarily unavailable. You can still submit your own wording or pick an example above.', true);
             } finally {
-                runBtn.disabled = false;
+                clearTimeout(waitTimer);
+                paraphraseBtn.disabled = false;
+                if (btnLabel) btnLabel.textContent = '✨ Polish & make formal';
             }
         });
 

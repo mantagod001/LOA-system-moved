@@ -23,11 +23,22 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // 419 CSRF token mismatch — session expired or stale page.
-        // Redirect to login instead of showing the "Page Expired" error.
         $exceptions->render(function (
             \Illuminate\Session\TokenMismatchException $e,
             \Illuminate\Http\Request $request
         ) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => 'Your session has expired. Please refresh the page and try again.',
+                ], 419);
+            }
+
+            if ($request->is('loa/*') || $request->is('loa')) {
+                return redirect()
+                    ->route('student.identity')
+                    ->withErrors(['email' => 'Your session expired. Please enter your email to continue.']);
+            }
+
             return redirect()
                 ->route('login')
                 ->withErrors(['email' => 'Your session expired. Please log in again.']);

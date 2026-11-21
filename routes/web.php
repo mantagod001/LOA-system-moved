@@ -137,3 +137,24 @@ Route::get('/loa/resubmit/{token}/done',  [ResubmitController::class, 'done'])->
 Route::match(['get', 'post'], '/loa/status', [StatusController::class, 'show'])
     ->middleware('throttle:10,1')
     ->name('student.status');
+
+// ── Error page previews (local development & testing) ─────────────────────────
+if (app()->environment('local', 'testing')) {
+    Route::get('/preview-error/{code}', function (string $code) {
+        abort_unless(view()->exists("errors.{$code}"), 404);
+
+        $messages = [
+            '403' => 'You do not have permission to view this page or department record.',
+            '404' => 'The page or application link you are looking for does not exist, has expired, or was entered incorrectly.',
+            '419' => 'Your form session or security token expired after a period of inactivity. Please refresh the page or return home to continue.',
+            '500' => 'We encountered an unexpected problem processing your request. Please try again in a moment.',
+        ];
+
+        $exception = new \Symfony\Component\HttpKernel\Exception\HttpException(
+            (int) $code,
+            $messages[$code] ?? 'An error occurred.'
+        );
+
+        return response()->view("errors.{$code}", ['exception' => $exception], (int) $code);
+    })->name('error.preview');
+}

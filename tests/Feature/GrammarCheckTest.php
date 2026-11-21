@@ -55,6 +55,59 @@ class GrammarCheckTest extends TestCase
             ->assertJsonFragment(['message' => 'Grammar check is not available right now. You can still submit your own wording.']);
     }
 
+    public function test_ai_paraphrase_returns_formal_suggested_text(): void
+    {
+        config(['services.gemini.key' => 'test-fake-key']);
+
+        Http::fake([
+            'generativelanguage.googleapis.com/*' => Http::response([
+                'candidates' => [
+                    [
+                        'content' => [
+                            'parts' => [
+                                ['text' => 'I am requesting a leave of absence to support my family.'],
+                            ],
+                            'role' => 'model',
+                        ],
+                        'finishReason' => 'STOP',
+                        'index' => 0,
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $this->seed();
+        $token = $this->issueFormToken();
+
+        $this->postJson(route('student.form.grammar', $token), [
+            'text' => 'need to work for family muna',
+            'mode' => 'paraphrase',
+        ])->assertOk()
+            ->assertJson([
+                'original' => 'need to work for family muna',
+                'suggested' => 'I am requesting a leave of absence to support my family.',
+                'changed' => true,
+            ]);
+    }
+
+    public function test_ai_paraphrase_unavailable_returns_503(): void
+    {
+        config(['services.gemini.key' => 'test-fake-key']);
+
+        Http::fake([
+            'generativelanguage.googleapis.com/*' => Http::response('fail', 500),
+        ]);
+
+        $this->seed();
+        $token = $this->issueFormToken();
+
+        $this->postJson(route('student.form.grammar', $token), [
+            'text' => 'need to work for family muna',
+            'mode' => 'paraphrase',
+        ])->assertStatus(503)
+            ->assertJsonFragment(['message' => 'AI paraphrase is not available right now. You can still submit your own wording.']);
+    }
+
     private function issueFormToken(): string
     {
         Department::query()->where('code', 'DCS')->firstOrFail();

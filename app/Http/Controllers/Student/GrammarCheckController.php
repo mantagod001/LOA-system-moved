@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Student;
 use App\Http\Controllers\Controller;
 use App\Models\LoaAccessToken;
 use App\Models\LoaRequest;
+use App\Services\AiParaphraseService;
 use App\Services\GrammarCheckService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -12,37 +13,48 @@ use Throwable;
 
 class GrammarCheckController extends Controller
 {
-    public function form(Request $request, string $token, GrammarCheckService $grammar): JsonResponse
+    public function form(Request $request, string $token, GrammarCheckService $grammar, AiParaphraseService $paraphrase): JsonResponse
     {
         if (! $this->validFormToken($token)) {
             return response()->json(['message' => 'That form link is invalid or has expired.'], 403);
         }
 
-        return $this->check($request, $grammar);
+        return $this->check($request, $grammar, $paraphrase);
     }
 
-    public function resubmit(Request $request, string $token, GrammarCheckService $grammar): JsonResponse
+    public function resubmit(Request $request, string $token, GrammarCheckService $grammar, AiParaphraseService $paraphrase): JsonResponse
     {
         if (! LoaRequest::findByResubmitToken($token)) {
             return response()->json(['message' => 'That resubmit link is invalid or has expired.'], 403);
         }
 
-        return $this->check($request, $grammar);
+        return $this->check($request, $grammar, $paraphrase);
     }
 
-    private function check(Request $request, GrammarCheckService $grammar): JsonResponse
+    private function check(Request $request, GrammarCheckService $grammar, AiParaphraseService $paraphrase): JsonResponse
     {
         $validated = $request->validate([
             'text' => ['required', 'string', 'max:5000'],
+            'mode' => ['nullable', 'string', 'in:grammar,paraphrase'],
         ]);
 
+        $mode = $validated['mode'] ?? 'grammar';
+
         try {
-            $result = $grammar->polish($validated['text']);
+            if ($mode === 'paraphrase') {
+                $result = $paraphrase->paraphrase($validated['text']);
+            } else {
+                $result = $grammar->polish($validated['text']);
+            }
         } catch (Throwable $e) {
             report($e);
 
+            $msg = $mode === 'paraphrase'
+                ? 'AI paraphrase is not available right now. You can still submit your own wording.'
+                : 'Grammar check is not available right now. You can still submit your own wording.';
+
             return response()->json([
-                'message' => 'Grammar check is not available right now. You can still submit your own wording.',
+                'message' => $msg,
             ], 503);
         }
 

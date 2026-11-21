@@ -7,12 +7,11 @@
 <div data-grammar-check data-grammar-url="{{ $url }}">
     <div class="flex flex-wrap items-end justify-between gap-2">
         <label for="reason" class="block text-sm font-medium text-maroon-900">{{ $label }}</label>
-        <button type="button" data-grammar-run
-            class="rounded-lg border border-maroon-900/20 bg-white px-3 py-1.5 text-xs font-semibold text-maroon-800 hover:bg-maroon-50">
-            Check grammar
+        <button type="button" data-paraphrase-run
+            class="inline-flex items-center gap-1.5 rounded-lg border border-maroon-900/20 bg-cream-100 px-3 py-1.5 text-xs font-semibold text-maroon-900 shadow-sm hover:bg-cream-200 disabled:cursor-not-allowed disabled:opacity-60">
+            <span data-btn-label>✨ Polish & make formal</span>
         </button>
     </div>
-    <p class="mt-1 text-xs text-maroon-800/60">Check grammar is optional. Your text is not changed until you accept.</p>
     <button type="button" data-reason-examples-toggle
         class="mt-1 text-xs font-semibold text-maroon-800 underline decoration-maroon-800/30 underline-offset-2 hover:text-maroon-950">
         Need an example?
@@ -33,7 +32,7 @@
         class="mt-1 w-full rounded-xl border border-maroon-900/15 bg-cream-50 px-3 py-3 text-base outline-none ring-maroon-700 focus:ring-2">{{ $value }}</textarea>
     @error('reason') <p class="mt-1 text-sm text-maroon-600">{{ $message }}</p> @enderror
 
-    <p class="mt-2 hidden text-sm text-maroon-700" data-grammar-status></p>
+    <p class="mt-2 hidden text-sm" data-grammar-status></p>
 
     <div class="mt-3 hidden space-y-3 rounded-xl border border-maroon-900/10 bg-white p-4" data-grammar-preview>
         <p class="text-xs font-semibold uppercase tracking-wider text-maroon-600">Suggested wording</p>
