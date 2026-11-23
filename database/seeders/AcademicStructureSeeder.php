@@ -60,8 +60,6 @@ class AcademicStructureSeeder extends Seeder
             'name' => 'Hospitality Management (HTM) Department',
         ]);
 
-        Program::query()->delete();
-
         foreach ($catalog as $entry) {
             $department = Department::query()->updateOrCreate(
                 ['code' => $entry['code']],
@@ -69,16 +67,16 @@ class AcademicStructureSeeder extends Seeder
             );
 
             foreach ($entry['programs'] as $program) {
-                Program::query()->create([
-                    'department_id' => $department->id,
-                    'code' => $program['code'],
-                    'name' => $program['name'],
-                ]);
+                Program::query()->updateOrCreate(
+                    [
+                        'department_id' => $department->id,
+                        'code' => $program['code'],
+                    ],
+                    [
+                        'name' => $program['name'],
+                    ]
+                );
             }
         }
-
-        Department::query()
-            ->whereNotIn('code', collect($catalog)->pluck('code'))
-            ->delete();
     }
 }

@@ -338,6 +338,10 @@ class LoaRequest extends Model
             return $query->didNotEnroll();
         }
 
+        if ($status === 'extension') {
+            return $query->where('is_extension', true)->where('status', '!=', 'draft');
+        }
+
         return $query->where('status', $status);
     }
 

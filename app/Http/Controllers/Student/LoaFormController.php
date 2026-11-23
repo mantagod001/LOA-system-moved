@@ -276,6 +276,18 @@ class LoaFormController extends Controller
             }
 
             $access->forceFill(['used_at' => now()])->save();
+
+            // Clean up any stale unsubmitted drafts for this student so they don't linger
+            LoaRequest::query()
+                ->where('status', 'draft')
+                ->where('id', '!=', $loa->id)
+                ->where(function ($q) use ($loa) {
+                    $q->where('email', $loa->email);
+                    if ($loa->student_id) {
+                        $q->orWhere('student_id', $loa->student_id);
+                    }
+                })
+                ->delete();
         });
 
         // Confirmation goes out after the student already sees the submitted page.
@@ -306,6 +318,12 @@ class LoaFormController extends Controller
 
     private function startDraft(LoaAccessToken $access): LoaRequest|RedirectResponse
     {
+        // Clean up any stale unsubmitted draft for this email before creating a new one
+        LoaRequest::query()
+            ->where('status', 'draft')
+            ->where('email', $access->email)
+            ->delete();
+
         $attrs = [
             'loa_access_token_id' => $access->id,
             'student_id'  => $access->student_id ?: '',

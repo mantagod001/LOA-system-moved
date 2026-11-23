@@ -14,6 +14,59 @@
         </p>
     </div>
 
+    {{-- ── Status Navigation Tabs ─────────────────────────────────────────── --}}
+    @php
+        $buildTabUrl = function (?string $statusVal) use ($filterSearch, $filterDept) {
+            $params = [];
+            if ($statusVal) $params['status'] = $statusVal;
+            if ($filterSearch) $params['search'] = $filterSearch;
+            if ($filterDept) $params['department_id'] = $filterDept;
+            return route('staff.pipeline', $params);
+        };
+    @endphp
+
+    <div class="mb-5 flex flex-wrap items-center gap-2">
+        <a href="{{ $buildTabUrl(null) }}"
+           class="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition {{ empty($filterStatus) ? 'bg-maroon-900 text-cream-50 shadow-sm' : 'border border-maroon-900/15 bg-white text-maroon-900 hover:bg-cream-100' }}">
+            <span>All Applications</span>
+            <span class="rounded-full px-2 py-0.5 text-[11px] font-bold {{ empty($filterStatus) ? 'bg-white/20 text-white' : 'bg-maroon-100 text-maroon-900' }}">
+                {{ $tabCounts['all'] ?? 0 }}
+            </span>
+        </a>
+
+        <a href="{{ $buildTabUrl('submitted') }}"
+           class="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition {{ $filterStatus === 'submitted' ? 'bg-amber-600 text-white shadow-sm' : 'border border-maroon-900/15 bg-white text-maroon-900 hover:bg-cream-100' }}">
+            <span>⏳ Under Review</span>
+            <span class="rounded-full px-2 py-0.5 text-[11px] font-bold {{ $filterStatus === 'submitted' ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-900' }}">
+                {{ $tabCounts['submitted'] ?? 0 }}
+            </span>
+        </a>
+
+        <a href="{{ $buildTabUrl('approved') }}"
+           class="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition {{ $filterStatus === 'approved' ? 'bg-emerald-700 text-white shadow-sm' : 'border border-maroon-900/15 bg-white text-maroon-900 hover:bg-cream-100' }}">
+            <span>✓ Approved</span>
+            <span class="rounded-full px-2 py-0.5 text-[11px] font-bold {{ $filterStatus === 'approved' ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-900' }}">
+                {{ $tabCounts['approved'] ?? 0 }}
+            </span>
+        </a>
+
+        <a href="{{ $buildTabUrl('rejected') }}"
+           class="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition {{ $filterStatus === 'rejected' ? 'bg-red-700 text-white shadow-sm' : 'border border-maroon-900/15 bg-white text-maroon-900 hover:bg-cream-100' }}">
+            <span>✕ Rejected</span>
+            <span class="rounded-full px-2 py-0.5 text-[11px] font-bold {{ $filterStatus === 'rejected' ? 'bg-white/20 text-white' : 'bg-red-100 text-red-900' }}">
+                {{ $tabCounts['rejected'] ?? 0 }}
+            </span>
+        </a>
+
+        <a href="{{ $buildTabUrl('extension') }}"
+           class="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition {{ $filterStatus === 'extension' ? 'bg-indigo-700 text-white shadow-sm' : 'border border-maroon-900/15 bg-white text-maroon-900 hover:bg-cream-100' }}">
+            <span>⟳ Extensions</span>
+            <span class="rounded-full px-2 py-0.5 text-[11px] font-bold {{ $filterStatus === 'extension' ? 'bg-white/20 text-white' : 'bg-indigo-100 text-indigo-900' }}">
+                {{ $tabCounts['extension'] ?? 0 }}
+            </span>
+        </a>
+    </div>
+
     {{-- ── Filters ─────────────────────────────────────────────────────────── --}}
     <form method="GET" action="{{ route('staff.pipeline') }}"
           class="mb-6 flex flex-wrap items-end gap-3 rounded-2xl border border-maroon-900/10 bg-white px-5 py-4 shadow-sm">
@@ -58,6 +111,7 @@
                 <option value="submitted"    {{ $filterStatus === 'submitted'    ? 'selected' : '' }}>Under Review</option>
                 <option value="approved"     {{ $filterStatus === 'approved'     ? 'selected' : '' }}>Approved</option>
                 <option value="rejected"     {{ $filterStatus === 'rejected'     ? 'selected' : '' }}>Rejected</option>
+                <option value="extension"    {{ $filterStatus === 'extension'    ? 'selected' : '' }}>Extension Leaves</option>
                 <option value="discontinued" {{ $filterStatus === 'discontinued' ? 'selected' : '' }}>Discontinued</option>
                 <option value="overdue"      {{ $filterStatus === 'overdue'      ? 'selected' : '' }}>Overdue return</option>
                 <option value="did_not_enroll" {{ $filterStatus === 'did_not_enroll' ? 'selected' : '' }}>Did not enroll</option>
@@ -94,7 +148,7 @@
                     @php
                         $statusLabels = [
                             'submitted' => 'Under Review', 'approved' => 'Approved',
-                            'rejected' => 'Rejected', 'discontinued' => 'Discontinued', 'overdue' => 'Overdue return', 'did_not_enroll' => 'Did not enroll', 'draft' => 'Draft',
+                            'rejected' => 'Rejected', 'extension' => 'Extension Leaves', 'discontinued' => 'Discontinued', 'overdue' => 'Overdue return', 'did_not_enroll' => 'Did not enroll', 'draft' => 'Draft',
                         ];
                     @endphp
                     <span class="rounded-full bg-maroon-100 px-3 py-1 text-xs font-semibold text-maroon-800">
@@ -115,6 +169,9 @@
             @endif
         </div>
     @else
+        @php
+            $showPresidentColumn = ($filterStatus === null || $filterStatus === 'extension' || $loas->contains(fn ($l) => $l->isExtension()));
+        @endphp
         <div class="overflow-x-auto rounded-2xl border border-maroon-900/10 bg-white shadow-sm">
             <table class="min-w-full divide-y divide-maroon-900/10">
                 <thead class="bg-maroon-950/5">
@@ -122,7 +179,16 @@
                         <th scope="col" class="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-maroon-900/70 sm:px-4">App ID</th>
                         <th scope="col" class="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-maroon-900/70 sm:px-4">Student ID</th>
                         <th scope="col" class="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-maroon-900/70 sm:px-4">Student Name</th>
-                        <th scope="col" class="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-maroon-900/70 sm:px-4">President Status</th>
+                        @if ($showPresidentColumn)
+                            <th scope="col" class="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider {{ $filterStatus === 'extension' ? 'text-indigo-900 bg-indigo-50/70' : 'text-maroon-900/70' }} sm:px-4">
+                                President Status
+                                @if ($filterStatus === 'extension')
+                                    <span class="block text-[10px] font-normal normal-case text-indigo-700">1st Required Approver</span>
+                                @else
+                                    <span class="normal-case font-normal text-maroon-900/50">(Extensions only)</span>
+                                @endif
+                            </th>
+                        @endif
                         <th scope="col" class="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-maroon-900/70 sm:px-4">Dept Head Status</th>
                         <th scope="col" class="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-maroon-900/70 sm:px-4">SASO Status</th>
                         <th scope="col" class="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-maroon-900/70 sm:px-4">Campus Director Status</th>
@@ -189,8 +255,29 @@
                                         </span>
                                     </div>
                                 @endif
+                                @if ($loa->status === 'rejected')
+                                    <div class="mt-1.5 max-w-xs sm:max-w-md">
+                                        <span class="inline-flex items-center gap-1 rounded-md border border-red-300 bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-800">
+                                            Rejected by {{ $loa->rejectedByActor?->role?->label() ?? 'Staff' }}
+                                            @if ($loa->rejected_at) · {{ $loa->rejected_at->format('M j, Y') }} @endif
+                                        </span>
+                                        @if ($loa->rejection_reason)
+                                            <p class="mt-0.5 line-clamp-2 text-xs italic text-red-900/80" title="{{ $loa->rejection_reason }}">
+                                                "{{ $loa->rejection_reason }}"
+                                            </p>
+                                        @endif
+                                    </div>
+                                @endif
                             </td>
-                            <td class="whitespace-nowrap px-3 py-3 text-sm sm:px-4">{!! $statusBadge($loa->isExtension() ? $loa->president_status : null) !!}</td>
+                            @if ($showPresidentColumn)
+                                <td class="whitespace-nowrap px-3 py-3 text-sm sm:px-4">
+                                    @if ($loa->isExtension())
+                                        {!! $statusBadge($loa->president_status) !!}
+                                    @else
+                                        <span class="inline-flex items-center text-xs text-maroon-900/40 font-normal">Not required</span>
+                                    @endif
+                                </td>
+                            @endif
                             <td class="whitespace-nowrap px-3 py-3 text-sm sm:px-4">{!! $statusBadge($loa->dept_head_status) !!}</td>
                             <td class="whitespace-nowrap px-3 py-3 text-sm sm:px-4">{!! $statusBadge($loa->saso_status) !!}</td>
                             <td class="whitespace-nowrap px-3 py-3 text-sm sm:px-4">{!! $statusBadge($loa->campus_director_status) !!}</td>

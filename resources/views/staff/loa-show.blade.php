@@ -336,6 +336,12 @@
                 @elseif ($loa->status === 'rejected')
                     <div class="mt-4 rounded-lg bg-red-50 border border-red-200 px-3 py-2.5 text-center">
                         <p class="text-sm font-semibold text-red-700">✕ Rejected</p>
+                        <p class="mt-1 text-xs text-red-600">This request has concluded and cannot be approved or discontinued.</p>
+                    </div>
+                @elseif ($loa->status === 'discontinued')
+                    <div class="mt-4 rounded-lg bg-gray-100 border border-gray-300 px-3 py-2.5 text-center">
+                        <p class="text-sm font-semibold text-gray-700">⊘ Discontinued</p>
+                        <p class="mt-1 text-xs text-gray-500">This leave was withdrawn or cancelled.</p>
                     </div>
                 @endif
             </div>
@@ -344,6 +350,11 @@
             @if (session('status'))
                 <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-700">
                     {{ session('status') }}
+                </div>
+            @endif
+            @if (session('error'))
+                <div class="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-medium text-red-700">
+                    {{ session('error') }}
                 </div>
             @endif
 
@@ -474,6 +485,9 @@
                     <p class="text-sm text-maroon-900/70">
                         This will mark the LOA as <strong>Discontinued / Withdrawn</strong>.
                         The student will receive an email notification.
+                    </p>
+                    <p class="text-xs text-amber-800 bg-amber-50 border border-amber-200/80 rounded-lg px-3 py-2">
+                        Only active requests (under review or approved) can be discontinued. Requests that are already rejected or discontinued cannot be altered.
                     </p>
                     <div>
                         <label for="discontinue-reason" class="block text-sm font-medium text-maroon-900 mb-1">

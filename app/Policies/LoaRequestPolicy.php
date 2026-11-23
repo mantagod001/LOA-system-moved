@@ -5,6 +5,7 @@ namespace App\Policies;
 use App\Enums\UserRole;
 use App\Models\LoaRequest;
 use App\Models\User;
+use Illuminate\Auth\Access\Response;
 
 class LoaRequestPolicy
 {
@@ -75,9 +76,47 @@ class LoaRequestPolicy
         return $loaRequest->canBeRejectedBy($user);
     }
 
-    public function discontinue(User $user, LoaRequest $loaRequest): bool
+    public function discontinue(User $user, LoaRequest $loaRequest): Response
     {
-        return $loaRequest->canBeDiscontinuedBy($user);
+        if ($loaRequest->status === 'discontinued') {
+            return Response::deny('This LOA application has already been marked as discontinued.');
+        }
+
+        if ($loaRequest->status === 'rejected') {
+            return Response::deny('This LOA application has already been rejected and cannot be discontinued.');
+        }
+
+        if ($loaRequest->status === 'draft') {
+            return Response::deny('Draft applications cannot be discontinued until they are submitted.');
+        }
+
+        if (! in_array($loaRequest->status, ['submitted', 'approved'], true)) {
+            return Response::deny("This application is currently in '{$loaRequest->status}' status and cannot be discontinued.");
+        }
+
+        if ($user->role === UserRole::Guidance) {
+            return Response::deny('Guidance counselors do not have permission to discontinue LOA applications.');
+        }
+
+        if ($user->role === UserRole::DepartmentHead) {
+            if (! $user->department_id || (int) $user->department_id !== (int) $loaRequest->department_id) {
+                return Response::deny('Department Heads can only discontinue LOA requests from their own department.');
+            }
+
+            return Response::allow();
+        }
+
+        if (in_array($user->role, [
+            UserRole::Administrator,
+            UserRole::SasoOfficer,
+            UserRole::CampusDirector,
+            UserRole::President,
+            UserRole::Registrar,
+        ], true)) {
+            return Response::allow();
+        }
+
+        return Response::deny('Your account role does not have permission to mark LOA requests as discontinued.');
     }
 
     public function markReturned(User $user, LoaRequest $loaRequest): bool

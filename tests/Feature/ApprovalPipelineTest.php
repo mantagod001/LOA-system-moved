@@ -608,9 +608,112 @@ class ApprovalPipelineTest extends TestCase
 
         $saso = User::factory()->create(['role' => UserRole::SasoOfficer]);
 
-        $this->actingAs($saso)
+        $response = $this->actingAs($saso)
             ->post(route('staff.loa.discontinue', $loa), ['reason' => 'Test reason'])
             ->assertForbidden();
+
+        $this->assertStringContainsString('This LOA application has already been rejected and cannot be discontinued.', $response->content());
+    }
+
+    public function test_guidance_cannot_discontinue_loa(): void
+    {
+        $loa = $this->createSubmittedLoa($this->dcs, $this->bsit);
+        $guidance = User::factory()->create(['role' => UserRole::Guidance]);
+
+        $response = $this->actingAs($guidance)
+            ->post(route('staff.loa.discontinue', $loa), ['reason' => 'Guidance attempt'])
+            ->assertForbidden();
+
+        $this->assertStringContainsString('Guidance counselors do not have permission to discontinue LOA applications.', $response->content());
+    }
+
+    public function test_pipeline_extension_tab_and_president_column(): void
+    {
+        $regularLoa = $this->createSubmittedLoa($this->dcs, $this->bsit);
+
+        $parentLoa = $this->createSubmittedLoa($this->dcs, $this->bsit);
+        $parentLoa->update(['status' => 'approved']);
+
+        $extensionLoa = LoaRequest::create([
+            'loa_access_token_id' => $parentLoa->loa_access_token_id,
+            'parent_loa_id' => $parentLoa->id,
+            'is_extension' => true,
+            'student_id' => '2023-9999',
+            'first_name' => 'Extended',
+            'last_name' => 'Student',
+            'full_name' => 'Extended Student',
+            'email' => 'extended@evsu.edu.ph',
+            'department_id' => $this->dcs->id,
+            'program_id' => $this->bsit->id,
+            'year_level' => 'BSIT-3rd',
+            'start_date' => now()->toDateString(),
+            'return_date' => now()->addMonths(6)->toDateString(),
+            'reason' => 'Need extended leave.',
+            'parent_full_name' => 'Parent Name',
+            'parent_relationship' => 'Mother',
+            'parent_phone' => '09123456789',
+            'status' => 'submitted',
+            'submitted_at' => now(),
+            'president_status' => ApprovalStageStatus::Pending,
+        ]);
+        $extensionLoa->assignControlNumber();
+        $extensionLoa->save();
+
+        $saso = User::factory()->create(['role' => UserRole::SasoOfficer]);
+
+        // Extension tab should be present
+        $this->actingAs($saso)
+            ->get(route('staff.pipeline'))
+            ->assertOk()
+            ->assertSeeText('Extensions');
+
+        // Extension tab filter
+        $this->actingAs($saso)
+            ->get(route('staff.pipeline', ['status' => 'extension']))
+            ->assertOk()
+            ->assertSeeText($extensionLoa->control_number)
+            ->assertDontSeeText($regularLoa->control_number)
+            ->assertSeeText('President Status')
+            ->assertSeeText('1st Required Approver');
+    }
+
+    public function test_pipeline_status_tabs_and_rejected_filter_display(): void
+    {
+        $submittedLoa = $this->createSubmittedLoa($this->dcs, $this->bsit);
+        $rejectedLoa = $this->createSubmittedLoa($this->dcs, $this->bsit);
+
+        $dh = User::factory()->create([
+            'role' => UserRole::DepartmentHead,
+            'department_id' => $this->dcs->id,
+        ]);
+
+        $rejectedLoa->markRejectedBy($dh, 'Incomplete medical requirements from clinic.');
+
+        $this->actingAs($dh)
+            ->get(route('staff.pipeline'))
+            ->assertOk()
+            ->assertSeeText('All Applications')
+            ->assertSeeText('Under Review')
+            ->assertSeeText('Approved')
+            ->assertSeeText('Rejected')
+            ->assertSeeText($submittedLoa->control_number)
+            ->assertSeeText($rejectedLoa->control_number);
+
+        // Filter by rejected
+        $this->actingAs($dh)
+            ->get(route('staff.pipeline', ['status' => 'rejected']))
+            ->assertOk()
+            ->assertSeeText($rejectedLoa->control_number)
+            ->assertSeeText('Rejected by Department Head')
+            ->assertSeeText('Incomplete medical requirements from clinic.')
+            ->assertDontSeeText($submittedLoa->control_number);
+
+        // Filter by submitted (under review)
+        $this->actingAs($dh)
+            ->get(route('staff.pipeline', ['status' => 'submitted']))
+            ->assertOk()
+            ->assertSeeText($submittedLoa->control_number)
+            ->assertDontSeeText($rejectedLoa->control_number);
     }
 
     private function seedLoas(int $dcsCount, int $dteCount): void

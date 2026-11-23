@@ -29,7 +29,7 @@ class LoaRequestController extends Controller
         $filterDept   = $request->integer('department_id') ?: null;
         $filterSearch = trim($request->string('search')->toString()) ?: null;
 
-        $validStatuses = ['submitted', 'approved', 'rejected', 'discontinued', 'draft', 'overdue', 'did_not_enroll'];
+        $validStatuses = ['submitted', 'approved', 'rejected', 'discontinued', 'draft', 'overdue', 'did_not_enroll', 'extension'];
         if ($filterStatus && ! in_array($filterStatus, $validStatuses, true)) {
             $filterStatus = null;
         }
@@ -40,16 +40,26 @@ class LoaRequestController extends Controller
             $filterDept = null; // scope handled by scopeForUser
         }
 
-        $loas = LoaRequest::query()
-            ->with(['department', 'program', 'parentLoa', 'extensions', 'presidentActor', 'deptHeadActor', 'sasoActor', 'campusDirectorActor'])
+        $baseScope = LoaRequest::query()
             ->scopeForUser($user)
-            ->when($filterStatus, fn ($q) => $q->applyStatusFilter($filterStatus))
             ->when($filterDept && ! $isDh, fn ($q) => $q->where('department_id', $filterDept))
             ->when($filterSearch, fn ($q) => $q->where(function ($q2) use ($filterSearch) {
                 $q2->where('full_name', 'like', "%{$filterSearch}%")
                    ->orWhere('student_id', 'like', "%{$filterSearch}%")
                    ->orWhere('control_number', 'like', "%{$filterSearch}%");
-            }))
+            }));
+
+        $tabCounts = [
+            'all'       => (clone $baseScope)->where('status', '!=', 'draft')->count(),
+            'submitted' => (clone $baseScope)->where('status', 'submitted')->count(),
+            'approved'  => (clone $baseScope)->where('status', 'approved')->count(),
+            'rejected'  => (clone $baseScope)->where('status', 'rejected')->count(),
+            'extension' => (clone $baseScope)->where('is_extension', true)->where('status', '!=', 'draft')->count(),
+        ];
+
+        $loas = (clone $baseScope)
+            ->with(['department', 'program', 'parentLoa', 'extensions', 'presidentActor', 'deptHeadActor', 'sasoActor', 'campusDirectorActor', 'rejectedByActor'])
+            ->when($filterStatus, fn ($q) => $q->applyStatusFilter($filterStatus), fn ($q) => $q->where('status', '!=', 'draft'))
             ->latest('submitted_at')
             ->paginate(25)
             ->withQueryString();
@@ -58,7 +68,7 @@ class LoaRequestController extends Controller
 
         return view('staff.pipeline', compact(
             'user', 'loas', 'departments', 'isDh',
-            'filterStatus', 'filterDept', 'filterSearch',
+            'filterStatus', 'filterDept', 'filterSearch', 'tabCounts',
         ));
     }
 
@@ -101,11 +111,17 @@ class LoaRequestController extends Controller
             'rejectionHistory.rejectedByActor',
         ]);
 
-        // Smart back URL — return to wherever the user came from (pipeline or dashboard).
+        // Smart back URL — return to wherever the user came from (dashboard, pipeline, or reports).
         $referer = request()->headers->get('referer', '');
-        $backUrl = str_contains($referer, '/staff/pipeline')
-            ? $referer
-            : route('staff.pipeline');
+        if (str_contains($referer, '/staff/dashboard')) {
+            $backUrl = $referer;
+        } elseif (str_contains($referer, '/staff/pipeline')) {
+            $backUrl = $referer;
+        } elseif (str_contains($referer, '/staff/reports')) {
+            $backUrl = $referer;
+        } else {
+            $backUrl = route('staff.dashboard');
+        }
 
         $expectedReturn = $loaRequest->expectedReturnTerm();
 

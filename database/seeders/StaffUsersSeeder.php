@@ -17,6 +17,7 @@ class StaffUsersSeeder extends Seeder
         $dcs = Department::query()->where('code', 'DCS')->first();
         $dte = Department::query()->where('code', 'DTE')->first();
         $htm = Department::query()->where('code', 'HTM')->orWhere('code', 'DBM')->first();
+        $doe = Department::query()->where('code', 'DOE')->first();
         $dit = Department::query()->where('code', 'DIT')->first();
 
         $users = [
@@ -51,6 +52,14 @@ class StaffUsersSeeder extends Seeder
                 'email' => 'htm.head@evsu.edu.ph',
                 'role' => UserRole::DepartmentHead,
                 'department_id' => $htm?->id,
+            ],
+            [
+                'first_name' => 'Engr. Ruderico',
+                'middle_name' => 'M.',
+                'last_name' => 'Endriano',
+                'email' => 'doe.head@evsu.edu.ph',
+                'role' => UserRole::DepartmentHead,
+                'department_id' => $doe?->id,
             ],
             [
                 'first_name' => 'Alan Reynaldo',
