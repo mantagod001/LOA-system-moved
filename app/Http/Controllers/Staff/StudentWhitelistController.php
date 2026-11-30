@@ -20,35 +20,40 @@ class StudentWhitelistController extends Controller
 {
     public function index(Request $request): View
     {
-        $this->registrar();
+        $this->authorizeSaso();
 
         $students = $this->filtered($request)
             ->orderBy('student_id')
             ->paginate(50)
             ->withQueryString();
 
+        $programs = \App\Models\Program::query()->orderBy('code')->get(['id', 'code', 'name']);
+
         return view('staff.student-whitelist', [
-            'students' => $students,
+            'students'   => $students,
             'totalCount' => StudentWhitelist::query()->count(),
-            'search' => $request->string('q')->toString(),
+            'search'     => $request->string('q')->toString(),
+            'programs'   => $programs,
         ]);
     }
 
     public function export(Request $request): StreamedResponse
     {
-        $this->registrar();
+        $this->authorizeSaso();
 
         $students = $this->filtered($request)->orderBy('student_id')->get();
 
         return response()->streamDownload(function () use ($students): void {
             $out = fopen('php://output', 'w');
-            fputcsv($out, ['student_id', 'first_name', 'middle_name', 'last_name', 'email', 'contact_number']);
+            fputcsv($out, ['student_id', 'last_name', 'first_name', 'middle_name', 'gender', 'program', 'email', 'contact_number']);
             foreach ($students as $student) {
                 fputcsv($out, [
                     $student->student_id,
+                    $student->last_name,
                     $student->first_name,
                     $student->middle_name,
-                    $student->last_name,
+                    $student->gender,
+                    $student->program,
                     $student->email,
                     $student->contact_number,
                 ]);
@@ -57,9 +62,64 @@ class StudentWhitelistController extends Controller
         }, 'student-list.csv', ['Content-Type' => 'text/csv']);
     }
 
+    public function storeManual(Request $request): RedirectResponse
+    {
+        $this->authorizeSaso();
+
+        $validated = $request->validate([
+            'student_id'  => ['required', 'string', 'max:30'],
+            'first_name'  => ['required', 'string', 'max:100'],
+            'middle_name' => ['nullable', 'string', 'max:100'],
+            'last_name'   => ['required', 'string', 'max:100'],
+            'gender'      => ['nullable', 'string', 'max:20'],
+            'program'     => ['nullable', 'string', 'max:100'],
+            'email'       => ['nullable', 'email', 'max:255'],
+        ], [
+            'student_id.required' => 'Student ID is required.',
+            'first_name.required' => 'First / Given name is required.',
+            'last_name.required'  => 'Last name is required.',
+        ]);
+
+        $rawStudentId = trim($validated['student_id']);
+        $normalizedId = \App\Support\StudentId::normalize($rawStudentId) ?? $rawStudentId;
+
+        $existing = StudentWhitelist::query()
+            ->where('student_id', $normalizedId)
+            ->orWhere('student_id', $rawStudentId)
+            ->first();
+
+        if ($existing) {
+            $existing->update([
+                'student_id'  => $normalizedId,
+                'first_name'  => trim($validated['first_name']),
+                'middle_name' => trim($validated['middle_name'] ?? ''),
+                'last_name'   => trim($validated['last_name']),
+                'gender'      => trim($validated['gender'] ?? '') ?: null,
+                'program'     => trim($validated['program'] ?? '') ?: null,
+                'email'       => trim($validated['email'] ?? '') ?: null,
+            ]);
+            $student = $existing;
+            $action = 'updated';
+        } else {
+            $student = StudentWhitelist::create([
+                'student_id'  => $normalizedId,
+                'first_name'  => trim($validated['first_name']),
+                'middle_name' => trim($validated['middle_name'] ?? ''),
+                'last_name'   => trim($validated['last_name']),
+                'gender'      => trim($validated['gender'] ?? '') ?: null,
+                'program'     => trim($validated['program'] ?? '') ?: null,
+                'email'       => trim($validated['email'] ?? '') ?: null,
+            ]);
+            $action = 'added to the official list';
+        }
+
+        return redirect()->route('staff.students.index')
+            ->with('status', "Student {$normalizedId} ({$student->first_name} {$student->last_name}) {$action}.");
+    }
+
     public function preview(Request $request, StudentWhitelistService $service): RedirectResponse
     {
-        $this->registrar();
+        $this->authorizeSaso();
 
         $request->validate([
             'csv' => ['required', 'file', 'extensions:csv,txt,xlsx', 'max:5120'],
@@ -97,13 +157,11 @@ class StudentWhitelistController extends Controller
 
     public function showPreview(Request $request): View|RedirectResponse
     {
-        $this->registrar();
+        $this->authorizeSaso();
 
         $preview = $request->session()->get('student_list_preview');
         if (! is_array($preview) || ! Storage::disk('local')->exists($preview['path'] ?? '')) {
-            return redirect()
-                ->route('staff.students.index')
-                ->withErrors(['csv' => 'That file preview expired. Choose the file again.']);
+            return redirect()->route('staff.students.index');
         }
 
         return view('staff.student-whitelist-preview', ['preview' => $preview]);
@@ -111,7 +169,7 @@ class StudentWhitelistController extends Controller
 
     public function store(Request $request, StudentWhitelistService $service): RedirectResponse
     {
-        $this->registrar();
+        $this->authorizeSaso();
 
         if ($request->hasFile('csv')) {
             $request->validate([
@@ -130,7 +188,7 @@ class StudentWhitelistController extends Controller
         if (! is_array($preview) || ! hash_equals((string) ($preview['token'] ?? ''), $token)) {
             return redirect()
                 ->route('staff.students.index')
-                ->withErrors(['csv' => 'That file preview expired. Choose the file again.']);
+                ->with('status', 'This preview was already saved or has expired.');
         }
 
         $absolute = Storage::disk('local')->path($preview['path']);
@@ -141,7 +199,7 @@ class StudentWhitelistController extends Controller
 
     public function destroy(StudentWhitelist $student): RedirectResponse
     {
-        $this->registrar();
+        $this->authorizeSaso();
 
         $label = $student->student_id;
         $student->delete();
@@ -182,6 +240,7 @@ class StudentWhitelistController extends Controller
                     $inner->where('student_id', 'like', $term)
                         ->orWhere('first_name', 'like', $term)
                         ->orWhere('last_name', 'like', $term)
+                        ->orWhere('program', 'like', $term)
                         ->orWhere('email', 'like', $term);
                 });
             });
@@ -195,11 +254,11 @@ class StudentWhitelistController extends Controller
         }
     }
 
-    private function registrar(): \App\Models\User
+    private function authorizeSaso(): \App\Models\User
     {
         $user = auth()->user();
-        if (! $user || ! $user->role->is(UserRole::Registrar)) {
-            abort(403, 'Only the Registrar can manage the official student list.');
+        if (! $user || ! in_array($user->role, [UserRole::SasoOfficer, UserRole::Administrator], true)) {
+            abort(403, 'Only the Student Affairs and Services Office (SASO) can manage the official student list.');
         }
 
         return $user;

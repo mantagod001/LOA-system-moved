@@ -8,7 +8,7 @@
     <x-slot:lead>
         Submitting as <strong>{{ $access->email }}</strong>.
         @if ($isExtension)
-            Academic details stay as on the approved leave. Pick a new return date (up to one extra year after the current end date). The President reviews this first.
+            Academic details stay as on the approved leave. Pick a new return date (up to one extra year after the current end date). The leave extension is reviewed by the Department Head, SASO, and Campus Director.
         @else
             @if (!empty($officialPrefill))
                 Your student number and name are filled from the official list. Complete the rest of the form. <strong>Leave may not exceed one year</strong> from the start date.
@@ -130,34 +130,37 @@
             <input type="hidden" id="year_level_saved" value="{{ old('year_level', $loa->year_level ?? '') }}">
         @endif
 
-        <x-semester-fields :years="$academicYears" :semesters="$semesters" :loa="$loa" :locked="$isExtension" />
+        <div class="space-y-4">
+            <x-semester-fields :years="$academicYears" :semesters="$semesters" :loa="$loa" :locked="$isExtension" />
 
-        <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-            @if ($isExtension)
-                <p class="font-semibold">Extension limit</p>
-                <p class="mt-1 text-amber-900/80">Your current leave ends on <strong>{{ $parentLoa?->return_date?->format('F j, Y') ?? '—' }}</strong>. The new return date must be after that day and not more than <strong>one extra year</strong>.</p>
-            @else
-                <p class="font-semibold">One-year leave limit</p>
-                <p class="mt-1 text-amber-900/80">EVSU allows a maximum of <strong>one year</strong> from the expected start date. Pick a return date on or before the latest allowed date shown below.</p>
-            @endif
-            <p class="mt-1 font-medium" data-leave-limit-hint>Select a start date to see the latest allowed return date.</p>
-        </div>
-        <div class="grid gap-4 sm:grid-cols-2">
-            <div>
-                <label for="start_date" class="block text-sm font-medium text-maroon-900">{{ $isExtension ? 'Original start date' : 'Expected start date' }}</label>
-                <input id="start_date" name="start_date" type="date" required data-leave-start
-                    value="{{ old('start_date', $loa->start_date?->format('Y-m-d')) }}"
-                    @if ($isExtension) readonly @endif
-                    class="mt-1 w-full rounded-xl border border-maroon-900/15 bg-cream-50 px-3 py-3 text-base outline-none ring-maroon-700 focus:ring-2 {{ $isExtension ? 'text-maroon-900/70' : '' }} @error('start_date') border-red-400 bg-red-50 @enderror">
-                @error('start_date') <p class="mt-1 text-sm text-maroon-600">{{ $message }}</p> @enderror
+            <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+                @if ($isExtension)
+                    <p class="font-semibold">Extension limit</p>
+                    <p class="mt-1 text-amber-900/80">Your current leave ends on <strong>{{ $parentLoa?->return_date?->format('F j, Y') ?? '—' }}</strong>. The new return date must be after that day and not more than <strong>one extra year</strong>.</p>
+                @else
+                    <p class="font-semibold">One-year leave limit</p>
+                    <p class="mt-1 text-amber-900/80">EVSU allows a maximum of <strong>one year</strong> from the expected start date. Pick a return date on or before the latest allowed date shown below.</p>
+                @endif
+                <p class="mt-1 font-medium" data-leave-limit-hint>Select a start date to see the latest allowed return date.</p>
             </div>
-            <div>
-                <label for="return_date" class="block text-sm font-medium text-maroon-900">{{ $isExtension ? 'New return date' : 'Expected return date' }}</label>
-                <input id="return_date" name="return_date" type="date" required data-leave-return
-                    @if ($isExtension && $parentLoa?->return_date) data-leave-extension-from="{{ $parentLoa->return_date->format('Y-m-d') }}" @endif
-                    value="{{ old('return_date', $loa->return_date?->format('Y-m-d')) }}"
-                    class="mt-1 w-full rounded-xl border border-maroon-900/15 bg-cream-50 px-3 py-3 text-base outline-none ring-maroon-700 focus:ring-2 @error('return_date') border-red-400 bg-red-50 @enderror">
-                @error('return_date') <p class="mt-1 text-sm text-maroon-600">{{ $message }}</p> @enderror
+
+            <div class="grid gap-4 sm:grid-cols-2">
+                <div>
+                    <label for="start_date" class="block text-sm font-medium text-maroon-900">{{ $isExtension ? 'Original start date' : 'Expected start date' }}</label>
+                    <input id="start_date" name="start_date" type="date" required data-leave-start
+                        value="{{ old('start_date', $loa->start_date?->format('Y-m-d')) }}"
+                        @if ($isExtension) readonly @endif
+                        class="mt-1 w-full rounded-xl border border-maroon-900/15 bg-cream-50 px-3 py-3 text-base outline-none ring-maroon-700 focus:ring-2 {{ $isExtension ? 'text-maroon-900/70' : '' }} @error('start_date') border-red-400 bg-red-50 @enderror">
+                    @error('start_date') <p class="mt-1 text-sm text-maroon-600">{{ $message }}</p> @enderror
+                </div>
+                <div>
+                    <label for="return_date" class="block text-sm font-medium text-maroon-900">{{ $isExtension ? 'New return date' : 'Expected return date' }}</label>
+                    <input id="return_date" name="return_date" type="date" required data-leave-return
+                        @if ($isExtension && $parentLoa?->return_date) data-leave-extension-from="{{ $parentLoa->return_date->format('Y-m-d') }}" @endif
+                        value="{{ old('return_date', $loa->return_date?->format('Y-m-d')) }}"
+                        class="mt-1 w-full rounded-xl border border-maroon-900/15 bg-cream-50 px-3 py-3 text-base outline-none ring-maroon-700 focus:ring-2 @error('return_date') border-red-400 bg-red-50 @enderror">
+                    @error('return_date') <p class="mt-1 text-sm text-maroon-600">{{ $message }}</p> @enderror
+                </div>
             </div>
         </div>
 

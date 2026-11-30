@@ -34,7 +34,7 @@ Reason:
 WHAT HAPPENS NEXT
 -----------------
 @if ($loa->isExtension())
-The President reviews this extension first, then Department Head, SASO, and Campus Director.
+Your Department Head reviews this extension first, then SASO, then Campus Director.
 @else
 Your Department Head reviews first, then SASO, then Campus Director.
 Your Department Head may contact your parent or guardian at the number you provided.

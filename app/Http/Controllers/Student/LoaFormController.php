@@ -50,8 +50,9 @@ class LoaFormController extends Controller
 
         $request->load(['parentLoa', 'department', 'program']);
         $officialPrefill = ! $request->isExtension()
-            && filled($request->student_id)
-            && StudentWhitelist::findByEmail($access->email);
+            && (filled($request->student_id)
+                ? (bool) StudentWhitelist::findByStudentId($request->student_id)
+                : (bool) StudentWhitelist::findByEmail($access->email));
 
         return view('student.form', [
             'token' => $token,
@@ -167,7 +168,7 @@ class LoaFormController extends Controller
             $validated['middle_name'] = $parent->middle_name ?: $loa->middle_name;
             $validated['last_name'] = $parent->last_name ?: $loa->last_name;
         } else {
-            $validated = $this->applyOfficialIdentity($validated, $loa->email);
+            $validated = $this->applyOfficialIdentity($validated, $access);
 
             $existing = LoaRequest::query()
                 ->where('student_id', $validated['student_id'])
@@ -225,12 +226,7 @@ class LoaFormController extends Controller
             $loa->assignControlNumber();
             $loa->status = 'submitted';
             $loa->submitted_at = now();
-            if ($loa->isExtension()) {
-                $loa->president_status = ApprovalStageStatus::Pending;
-                $loa->dept_head_status = null;
-            } else {
-                $loa->dept_head_status = ApprovalStageStatus::Pending;
-            }
+            $loa->dept_head_status = ApprovalStageStatus::Pending;
             $loa->save();
 
             // Backfill student_id + split names onto the token for duplicate checks
@@ -245,6 +241,26 @@ class LoaFormController extends Controller
                     $validated['last_name'],
                 ),
             ]);
+
+            // Auto-update SASO directory if student had missing email or program
+            if (filled($validated['student_id'])) {
+                $officialStudent = \App\Models\StudentWhitelist::findByStudentId($validated['student_id']);
+                if ($officialStudent) {
+                    $updates = [];
+                    if (empty($officialStudent->email) && filled($loa->email)) {
+                        $updates['email'] = $loa->email;
+                    }
+                    if (empty($officialStudent->program) && filled($validated['program_id'])) {
+                        $prog = \App\Models\Program::find($validated['program_id']);
+                        if ($prog) {
+                            $updates['program'] = $prog->code;
+                        }
+                    }
+                    if (! empty($updates)) {
+                        $officialStudent->update($updates);
+                    }
+                }
+            }
 
             $categories = $request->input('attachment_categories', []);
             foreach ($request->file('attachments', []) as $index => $file) {
@@ -365,7 +381,7 @@ class LoaFormController extends Controller
                 'parent_phone'        => $parent->parent_phone,
             ]);
         } else {
-            $this->mergeOfficialIdentity($attrs, $access->email);
+            $this->mergeOfficialIdentity($attrs, $access);
         }
 
         return LoaRequest::create($attrs);
@@ -374,13 +390,13 @@ class LoaFormController extends Controller
     private function prefillFromOfficialList(LoaRequest $loa, LoaAccessToken $access): void
     {
         $attrs = [
-            'student_id' => $loa->student_id,
-            'first_name' => $loa->first_name,
-            'middle_name' => $loa->middle_name,
-            'last_name' => $loa->last_name,
-            'full_name' => $loa->full_name,
+            'student_id' => $loa->student_id ?: $access->student_id,
+            'first_name' => $loa->first_name ?: $access->first_name,
+            'middle_name' => $loa->middle_name ?: $access->middle_name,
+            'last_name' => $loa->last_name ?: $access->last_name,
+            'full_name' => $loa->full_name ?: $access->full_name,
         ];
-        $this->mergeOfficialIdentity($attrs, $access->email);
+        $this->mergeOfficialIdentity($attrs, $access);
 
         if (($attrs['student_id'] ?? '') === ($loa->student_id ?: '')) {
             return;
@@ -392,9 +408,12 @@ class LoaFormController extends Controller
     /**
      * @param  array<string, mixed>  $attrs
      */
-    private function mergeOfficialIdentity(array &$attrs, ?string $email): void
+    private function mergeOfficialIdentity(array &$attrs, LoaAccessToken $access): void
     {
-        $official = StudentWhitelist::findByEmail($email);
+        $official = filled($access->student_id)
+            ? StudentWhitelist::findByStudentId($access->student_id)
+            : StudentWhitelist::findByEmail($access->email);
+
         if (! $official) {
             return;
         }
@@ -404,15 +423,28 @@ class LoaFormController extends Controller
         $attrs['middle_name'] = $official->middle_name;
         $attrs['last_name'] = $official->last_name;
         $attrs['full_name'] = $official->name;
+
+        if (! empty($official->program) && empty($attrs['program_id'])) {
+            $prog = Program::query()
+                ->whereRaw('LOWER(code) = ?', [strtolower(trim($official->program))])
+                ->orWhereRaw('LOWER(name) = ?', [strtolower(trim($official->program))])
+                ->first();
+            if ($prog) {
+                $attrs['program_id'] = $prog->id;
+                $attrs['department_id'] = $prog->department_id;
+            }
+        }
     }
 
     /**
      * @param  array<string, mixed>  $validated
      * @return array<string, mixed>
      */
-    private function applyOfficialIdentity(array $validated, ?string $email): array
+    private function applyOfficialIdentity(array $validated, LoaAccessToken $access): array
     {
-        $official = StudentWhitelist::findByEmail($email);
+        $official = filled($access->student_id)
+            ? StudentWhitelist::findByStudentId($access->student_id)
+            : StudentWhitelist::findByEmail($access->email);
 
         if (! $official) {
             return $validated;
@@ -428,13 +460,21 @@ class LoaFormController extends Controller
 
     private function unlistedNewRequestRedirect(LoaAccessToken $access): ?RedirectResponse
     {
-        if ($access->isExtension() || StudentWhitelist::findByEmail($access->email)) {
+        if ($access->isExtension()) {
+            return null;
+        }
+
+        $isWhitelisted = filled($access->student_id)
+            ? (bool) StudentWhitelist::findByStudentId($access->student_id)
+            : (bool) StudentWhitelist::findByEmail($access->email);
+
+        if ($isWhitelisted) {
             return null;
         }
 
         return redirect()
             ->route('student.identity')
-            ->withErrors(['email' => StudentWhitelist::notListedMessage()]);
+            ->withErrors(['student_id' => StudentWhitelist::notListedMessage()]);
     }
 
     private function resolveToken(string $token, bool $allowUsed = false): LoaAccessToken|RedirectResponse

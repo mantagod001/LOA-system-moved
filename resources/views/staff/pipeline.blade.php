@@ -8,8 +8,7 @@
         <p class="text-xs font-semibold uppercase tracking-wider text-maroon-600">Sequentially Enforced Order</p>
         <h2 class="mt-1 text-lg font-semibold text-maroon-950">Sequential Approval Pipeline &amp; Authority Clearances</h2>
         <p class="mt-2 text-sm text-maroon-900/70">
-            Regular leave: <span class="font-semibold">Department Head → SASO Officer → Campus Director</span>.
-            Extensions: <span class="font-semibold">President</span> first, then the same three campus offices.
+            Approval sequence: <span class="font-semibold">Department Head → SASO Officer → Campus Director</span> for all leave requests and extensions.
             Each stage must be approved before the next office can act. A rejection at any stage terminates the pipeline.
         </p>
     </div>
@@ -113,7 +112,7 @@
                 <option value="rejected"     {{ $filterStatus === 'rejected'     ? 'selected' : '' }}>Rejected</option>
                 <option value="extension"    {{ $filterStatus === 'extension'    ? 'selected' : '' }}>Extension Leaves</option>
                 <option value="discontinued" {{ $filterStatus === 'discontinued' ? 'selected' : '' }}>Discontinued</option>
-                <option value="overdue"      {{ $filterStatus === 'overdue'      ? 'selected' : '' }}>Overdue return</option>
+                <option value="overdue"      {{ $filterStatus === 'overdue'      ? 'selected' : '' }}>Exceeded leave</option>
                 <option value="did_not_enroll" {{ $filterStatus === 'did_not_enroll' ? 'selected' : '' }}>Did not enroll</option>
                 <option value="draft"        {{ $filterStatus === 'draft'        ? 'selected' : '' }}>Draft</option>
             </select>
@@ -148,7 +147,7 @@
                     @php
                         $statusLabels = [
                             'submitted' => 'Under Review', 'approved' => 'Approved',
-                            'rejected' => 'Rejected', 'extension' => 'Extension Leaves', 'discontinued' => 'Discontinued', 'overdue' => 'Overdue return', 'did_not_enroll' => 'Did not enroll', 'draft' => 'Draft',
+                            'rejected' => 'Rejected', 'extension' => 'Extension Leaves', 'discontinued' => 'Discontinued', 'overdue' => 'Exceeded leave', 'did_not_enroll' => 'Did not enroll', 'draft' => 'Draft',
                         ];
                     @endphp
                     <span class="rounded-full bg-maroon-100 px-3 py-1 text-xs font-semibold text-maroon-800">
@@ -169,9 +168,6 @@
             @endif
         </div>
     @else
-        @php
-            $showPresidentColumn = ($filterStatus === null || $filterStatus === 'extension' || $loas->contains(fn ($l) => $l->isExtension()));
-        @endphp
         <div class="overflow-x-auto rounded-2xl border border-maroon-900/10 bg-white shadow-sm">
             <table class="min-w-full divide-y divide-maroon-900/10">
                 <thead class="bg-maroon-950/5">
@@ -179,16 +175,6 @@
                         <th scope="col" class="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-maroon-900/70 sm:px-4">App ID</th>
                         <th scope="col" class="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-maroon-900/70 sm:px-4">Student ID</th>
                         <th scope="col" class="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-maroon-900/70 sm:px-4">Student Name</th>
-                        @if ($showPresidentColumn)
-                            <th scope="col" class="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider {{ $filterStatus === 'extension' ? 'text-indigo-900 bg-indigo-50/70' : 'text-maroon-900/70' }} sm:px-4">
-                                President Status
-                                @if ($filterStatus === 'extension')
-                                    <span class="block text-[10px] font-normal normal-case text-indigo-700">1st Required Approver</span>
-                                @else
-                                    <span class="normal-case font-normal text-maroon-900/50">(Extensions only)</span>
-                                @endif
-                            </th>
-                        @endif
                         <th scope="col" class="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-maroon-900/70 sm:px-4">Dept Head Status</th>
                         <th scope="col" class="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-maroon-900/70 sm:px-4">SASO Status</th>
                         <th scope="col" class="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-maroon-900/70 sm:px-4">Campus Director Status</th>
@@ -225,7 +211,7 @@
                                 @if ($loa->isOverdue())
                                     <div class="mt-0.5">
                                         <span class="rounded-full border border-red-500 bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-800">
-                                            Overdue return
+                                            Exceeded leave
                                         </span>
                                     </div>
                                 @elseif ($loa->didNotEnroll())
@@ -269,15 +255,6 @@
                                     </div>
                                 @endif
                             </td>
-                            @if ($showPresidentColumn)
-                                <td class="whitespace-nowrap px-3 py-3 text-sm sm:px-4">
-                                    @if ($loa->isExtension())
-                                        {!! $statusBadge($loa->president_status) !!}
-                                    @else
-                                        <span class="inline-flex items-center text-xs text-maroon-900/40 font-normal">Not required</span>
-                                    @endif
-                                </td>
-                            @endif
                             <td class="whitespace-nowrap px-3 py-3 text-sm sm:px-4">{!! $statusBadge($loa->dept_head_status) !!}</td>
                             <td class="whitespace-nowrap px-3 py-3 text-sm sm:px-4">{!! $statusBadge($loa->saso_status) !!}</td>
                             <td class="whitespace-nowrap px-3 py-3 text-sm sm:px-4">{!! $statusBadge($loa->campus_director_status) !!}</td>
@@ -289,7 +266,7 @@
                                     </a>
 
                                     @if ($canApprove)
-                                        <form method="POST" action="{{ route('staff.loa.approve', $loa) }}" class="m-0 inline-flex">
+                                        <form method="POST" action="{{ route('staff.loa.approve', $loa) }}" class="m-0 inline-flex" onsubmit="const btn = this.querySelector('button[type=submit]'); if (btn) { btn.disabled = true; btn.textContent = 'Approving...'; btn.classList.add('opacity-75', 'cursor-not-allowed'); }">
                                             @csrf
                                             {{-- Preserve active filters so redirect lands back on same filtered view --}}
                                             @if ($filterSearch)  <input type="hidden" name="search"        value="{{ $filterSearch }}"> @endif
@@ -300,6 +277,21 @@
                                                 Approve LOA
                                             </button>
                                         </form>
+                                    @elseif ($loa->status === 'submitted')
+                                        @php
+                                            $uStage = $loa->roleStageKey(auth()->user());
+                                            $uStatus = $uStage ? $loa->stageStatus($uStage) : null;
+                                            $missing = $uStage ? $loa->missingPriorStageLabel($uStage) : null;
+                                        @endphp
+                                        @if ($uStatus?->is(\App\Enums\ApprovalStageStatus::Approved))
+                                            <span class="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2 py-1 text-[11px] font-medium text-emerald-800">
+                                                <span>✓</span> Approved by you
+                                            </span>
+                                        @elseif ($missing)
+                                            <span class="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] font-medium text-amber-800" title="{{ $missing }} must approve first before you can act">
+                                                <span>⏳</span> Waiting for {{ $missing }}
+                                            </span>
+                                        @endif
                                     @endif
 
                                     @if ($canReject)
@@ -338,7 +330,7 @@
                     Reject <span id="reject-control-display" class="font-mono"></span>
                 </h3>
             </div>
-            <form id="reject-form" method="POST">
+            <form id="reject-form" method="POST" onsubmit="const btn = this.querySelector('button[type=submit]'); if (btn) { btn.disabled = true; btn.textContent = 'Rejecting...'; btn.classList.add('opacity-75', 'cursor-not-allowed'); }">
                 @csrf
                 <div class="px-6 py-5 space-y-4">
                     <div>
@@ -379,6 +371,12 @@ document.addEventListener('DOMContentLoaded', () => {
         controlLabel.textContent = control;
         form.action = action;
         reasonField.value = '';
+        const submitBtn = form.querySelector('button[type=submit]');
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Confirm Rejection';
+            submitBtn.classList.remove('opacity-75', 'cursor-not-allowed');
+        }
 
         // Inject filter params as hidden inputs so the redirect preserves them
         form.querySelectorAll('.filter-param').forEach(el => el.remove());

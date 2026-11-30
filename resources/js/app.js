@@ -1,5 +1,62 @@
 import './bootstrap';
 
+// ── Global Double-Submit Shield ──────────────────────────────────────────
+// Prevents duplicate form POST/PUT/DELETE requests caused by rapid clicks,
+// double-clicks, or slow networks across the entire application.
+document.addEventListener('submit', (e) => {
+    const form = e.target;
+    if (!form || !form.method || form.method.toUpperCase() === 'GET') {
+        return;
+    }
+
+    if (form.dataset.submitting === 'true') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return false;
+    }
+
+    form.dataset.submitting = 'true';
+
+    const submitButtons = form.querySelectorAll('button[type="submit"], input[type="submit"]');
+    setTimeout(() => {
+        submitButtons.forEach((btn) => {
+            btn.disabled = true;
+            btn.classList.add('opacity-75', 'cursor-not-allowed');
+            if (btn.tagName === 'BUTTON' && !btn.dataset.originalText) {
+                btn.dataset.originalText = btn.textContent;
+                const text = btn.textContent.trim().toLowerCase();
+                if (text.includes('approve')) {
+                    btn.textContent = 'Approving…';
+                } else if (text.includes('reject')) {
+                    btn.textContent = 'Rejecting…';
+                } else if (text.includes('discontinue')) {
+                    btn.textContent = 'Discontinuing…';
+                } else if (text.includes('upload') || text.includes('preview')) {
+                    btn.textContent = 'Uploading…';
+                } else if (text.includes('save') || text.includes('submit')) {
+                    btn.textContent = 'Submitting…';
+                } else {
+                    btn.textContent = 'Please wait…';
+                }
+            }
+        });
+    }, 25);
+}, true);
+
+window.addEventListener('pageshow', () => {
+    document.querySelectorAll('form[data-submitting="true"]').forEach((form) => {
+        delete form.dataset.submitting;
+        form.querySelectorAll('button[type="submit"], input[type="submit"]').forEach((btn) => {
+            btn.disabled = false;
+            btn.classList.remove('opacity-75', 'cursor-not-allowed');
+            if (btn.dataset.originalText) {
+                btn.textContent = btn.dataset.originalText;
+                delete btn.dataset.originalText;
+            }
+        });
+    });
+});
+
 const navToggle = document.querySelector('[data-nav-toggle]');
 const navPanel = document.querySelector('[data-nav-panel]');
 

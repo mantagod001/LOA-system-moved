@@ -95,6 +95,11 @@
                 <p class="rounded-lg border border-maroon-800/15 bg-white px-4 py-3 text-sm text-maroon-800">{{ session('status') }}</p>
             </div>
         @endif
+        @if (session('error'))
+            <div class="mx-auto max-w-7xl px-4 pt-4 sm:px-8 lg:px-10">
+                <p class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{{ session('error') }}</p>
+            </div>
+        @endif
 
         @yield('content')
     </main>

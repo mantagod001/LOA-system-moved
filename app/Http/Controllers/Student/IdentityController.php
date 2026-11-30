@@ -34,28 +34,38 @@ class IdentityController extends Controller
         if ($isExtension) {
             $validated = $request->validate([
                 'student_id' => ['required', 'string', 'regex:/^\d{4}-\d{4,6}$/'],
-                'email' => [
-                    'required',
-                    'email',
-                    'max:255',
-                    function (string $attribute, mixed $value, \Closure $fail): void {
-                        if (! str_ends_with(strtolower((string) $value), '@evsu.edu.ph')) {
-                            $fail('Only official EVSU email addresses ending in @evsu.edu.ph are accepted.');
-                        }
-                    },
-                ],
+                'email'      => ['nullable', 'email', 'max:255'],
             ], [
-                'student_id.regex' => 'Student ID must follow the format YYYY-NNNNN, e.g. 2021-12345.',
-                'email.required' => 'Please enter your EVSU email address.',
-                'email.email'    => 'Enter a valid email address.',
+                'student_id.regex'    => 'Student ID must follow the format YYYY-NNNNN, e.g. 2021-12345.',
+                'student_id.required' => 'Please enter your Student ID number.',
             ]);
 
-            $email = strtolower($validated['email']);
-            $parent = LoaRequest::approvedMatchingIdAndEmail($validated['student_id'], $email);
+            $parent = LoaRequest::query()
+                ->where('student_id', $validated['student_id'])
+                ->where('status', 'approved')
+                ->latest('submitted_at')
+                ->first();
+
+            if (! $parent) {
+                return back()->withInput()->withErrors([
+                    'email'      => 'No approved leave was found that matches both this student number and EVSU email.',
+                    'student_id' => 'No approved leave was found for this Student ID number.',
+                ]);
+            }
+
+            // Always enforce the email from their approved leave — locked on their side
+            $email = strtolower(trim($parent->email));
+
+            if ($request->filled('email') && strtolower(trim($request->input('email'))) !== $email) {
+                return back()->withInput()->withErrors([
+                    'email'      => 'No approved leave was found that matches both this student number and email address.',
+                    'student_id' => 'No approved leave was found that matches both this student number and email address.',
+                ]);
+            }
+
             $block = $this->extensionBlockReason($validated['student_id'], $email, $parent);
             if ($block) {
                 return back()->withInput()->withErrors([
-                    'email' => $block,
                     'student_id' => $block,
                 ]);
             }
@@ -69,43 +79,126 @@ class IdentityController extends Controller
                 'purpose' => 'extension',
                 'parent_loa_id' => $parent?->id,
             ]);
-        } else {
-            $validated = $request->validate([
-                'email' => [
-                    'required',
-                    'email',
-                    'max:255',
-                    function (string $attribute, mixed $value, \Closure $fail): void {
-                        if (! str_ends_with(strtolower((string) $value), '@evsu.edu.ph')) {
-                            $fail('Only official EVSU email addresses ending in @evsu.edu.ph are accepted.');
-                        }
-                    },
-                ],
-            ], [
-                'email.required' => 'Please enter your EVSU email address.',
-                'email.email'    => 'Enter a valid email address.',
-            ]);
 
-            $email = strtolower($validated['email']);
-            $message = $this->newLeaveEmailBlockReason($email);
-            if ($message) {
+            if (Auth::check()) {
+                Auth::logout();
+            }
+            $request->session()->regenerate(true);
+
+            try {
+                Mail::to($email)->send(new LoaOtpMail($plainOtp, $email));
+            } catch (\Throwable $e) {
+                report($e);
+                $accessToken->delete();
+
                 return back()
                     ->withInput()
-                    ->withErrors(['email' => $message]);
+                    ->withErrors(['email' => 'We could not send the verification code right now. Please try again in a moment.']);
             }
 
-            $official = StudentWhitelist::findByEmail($email);
-            [$accessToken, $plainToken, $plainOtp] = LoaAccessToken::issueForEmail($email, [
-                'student_id' => $official->student_id,
-                'first_name' => $official->first_name,
-                'middle_name' => $official->middle_name,
-                'last_name' => $official->last_name,
-            ], $request->ip(), [
-                'purpose' => 'leave',
-            ]);
+            return redirect()
+                ->route('student.identity.verify', ['token' => $plainToken])
+                ->with('otp_email', $email);
         }
 
-        // A lab browser may still be holding the previous student or a staff account.
+        // New Leave: Step 1 - verify Student ID and name against SASO master list
+        $validated = $request->validate([
+            'student_id' => ['required', 'string', 'regex:/^\d{4}-\d{4,6}$/'],
+            'first_name' => ['required', 'string', 'max:100'],
+            'last_name'  => ['required', 'string', 'max:100'],
+        ], [
+            'student_id.regex'    => 'Student ID must follow the format YYYY-NNNNN, e.g. 2021-12345.',
+            'student_id.required' => 'Please enter your Student ID number.',
+            'first_name.required' => 'Please enter your first / given name.',
+            'last_name.required'  => 'Please enter your last name.',
+        ]);
+
+        $official = StudentWhitelist::matchStudentRecord(
+            $validated['student_id'],
+            $validated['first_name'],
+            $validated['last_name']
+        );
+
+        if (! $official) {
+            return back()
+                ->withInput()
+                ->withErrors(['student_id' => StudentWhitelist::notListedMessage()]);
+        }
+
+        $active = LoaRequest::activeForStudentId($official->student_id);
+        if ($active) {
+            if ($active->status === 'approved') {
+                return back()
+                    ->withInput()
+                    ->withErrors(['student_id' => 'You already have an approved leave. Use "Extend Leave" if you need to apply for more time.']);
+            }
+
+            return back()
+                ->withInput()
+                ->withErrors(['student_id' => "You already have an active LOA request in progress under control number {$active->control_number}."]);
+        }
+
+        $request->session()->put('verified_student', [
+            'student_id'  => $official->student_id,
+            'first_name'  => $official->first_name,
+            'middle_name' => $official->middle_name,
+            'last_name'   => $official->last_name,
+            'gender'      => $official->gender,
+            'program'     => $official->program,
+            'email'       => $official->email,
+        ]);
+
+        return redirect()->route('student.identity.email');
+    }
+
+    public function showEmail(Request $request): View|RedirectResponse
+    {
+        $verified = $request->session()->get('verified_student');
+        if (! $verified) {
+            return redirect()->route('student.identity');
+        }
+
+        return view('student.identity-email', [
+            'student' => $verified,
+        ]);
+    }
+
+    public function sendOtp(Request $request): RedirectResponse
+    {
+        $verified = $request->session()->get('verified_student');
+        if (! $verified) {
+            return redirect()->route('student.identity');
+        }
+
+        $validated = $request->validate([
+            'email' => ['required', 'email', 'max:255'],
+        ], [
+            'email.required' => 'Please enter your active email address.',
+            'email.email'    => 'Please enter a valid email address.',
+        ]);
+
+        $email = strtolower(trim($validated['email']));
+
+        $openLink = LoaAccessToken::query()
+            ->whereRaw('LOWER(email) = ?', [$email])
+            ->whereNull('used_at')
+            ->where('expires_at', '>', now())
+            ->where('otp_verified', true)
+            ->exists();
+
+        if ($openLink) {
+            return back()->withInput()->withErrors(['email' => 'This email already has an active LOA request link. Please check your inbox.']);
+        }
+
+        [$accessToken, $plainToken, $plainOtp] = LoaAccessToken::issueForEmail($email, [
+            'student_id'  => $verified['student_id'],
+            'first_name'  => $verified['first_name'],
+            'middle_name' => $verified['middle_name'] ?? null,
+            'last_name'   => $verified['last_name'],
+        ], $request->ip(), [
+            'purpose' => 'leave',
+        ]);
+
         if (Auth::check()) {
             Auth::logout();
         }
@@ -115,7 +208,6 @@ class IdentityController extends Controller
             Mail::to($email)->send(new LoaOtpMail($plainOtp, $email));
         } catch (\Throwable $e) {
             report($e);
-            // Clean up the token since email failed
             $accessToken->delete();
 
             return back()
@@ -183,8 +275,22 @@ class IdentityController extends Controller
                 ->withErrors(['otp' => 'The code is incorrect or has expired. Check your email and try again.']);
         }
 
-        if (! $accessToken->isExtension() && ! StudentWhitelist::findByEmail($accessToken->email)) {
-            return back()->withErrors(['otp' => StudentWhitelist::notListedMessage()]);
+        if (! $accessToken->isExtension()) {
+            $isWhitelisted = filled($accessToken->student_id)
+                ? (bool) StudentWhitelist::findByStudentId($accessToken->student_id)
+                : (bool) StudentWhitelist::findByEmail($accessToken->email);
+
+            if (! $isWhitelisted) {
+                return back()->withErrors(['otp' => StudentWhitelist::notListedMessage()]);
+            }
+        }
+
+        // Auto-update student's verified email in SASO directory if it is currently empty
+        if (filled($accessToken->student_id)) {
+            $officialStudent = StudentWhitelist::findByStudentId($accessToken->student_id);
+            if ($officialStudent && empty($officialStudent->email)) {
+                $officialStudent->update(['email' => $accessToken->email]);
+            }
         }
 
         // OTP correct — send the form link to their email

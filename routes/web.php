@@ -66,10 +66,12 @@ Route::middleware('auth')->group(function () {
     Route::get('/staff/dashboard', DashboardController::class)->name('staff.dashboard');
     Route::get('/staff/pipeline',  [LoaRequestController::class, 'pipeline'])->name('staff.pipeline');
     Route::get('/staff/reports',   ReportsController::class)->name('staff.reports');
+    Route::get('/staff/reports/export', [ReportsController::class, 'export'])->name('staff.reports.export');
     Route::get('/staff/profile',          [ProfileController::class, 'show'])->name('staff.profile');
     Route::patch('/staff/profile',        [ProfileController::class, 'updateName'])->name('staff.profile.name');
 
     Route::get('/staff/students', [StudentWhitelistController::class, 'index'])->name('staff.students.index');
+    Route::post('/staff/students/manual', [StudentWhitelistController::class, 'storeManual'])->name('staff.students.manual');
     Route::get('/staff/students/export', [StudentWhitelistController::class, 'export'])->name('staff.students.export');
     Route::post('/staff/students/preview', [StudentWhitelistController::class, 'preview'])->name('staff.students.preview');
     Route::get('/staff/students/preview', [StudentWhitelistController::class, 'showPreview'])->name('staff.students.preview.show');
@@ -83,6 +85,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/staff/loa/{loaRequest}/files/{attachment}',     [LoaRequestController::class, 'attachment'])->name('staff.loa.attachment');
         Route::post('/staff/loa/{loaRequest}/approve',               [LoaRequestController::class, 'approve'])->name('staff.loa.approve');
         Route::post('/staff/loa/{loaRequest}/reject',                [LoaRequestController::class, 'reject'])->name('staff.loa.reject');
+        Route::post('/staff/loa/{loaRequest}/reopen',                [LoaRequestController::class, 'reopen'])->name('staff.loa.reopen');
         Route::post('/staff/loa/{loaRequest}/discontinue',           [LoaRequestController::class, 'discontinue'])->name('staff.loa.discontinue');
         Route::post('/staff/loa/{loaRequest}/returned',              [LoaRequestController::class, 'markReturned'])->name('staff.loa.returned');
         Route::post('/staff/loa/{loaRequest}/did-not-enroll',        [LoaRequestController::class, 'markDidNotEnroll'])->name('staff.loa.did-not-enroll');
@@ -106,6 +109,10 @@ Route::get('/loa/request',            [IdentityController::class, 'create'])->na
 Route::post('/loa/request',           [IdentityController::class, 'store'])
     ->middleware('throttle:loa-identity')
     ->name('student.identity.store');
+Route::get('/loa/request/email',       [IdentityController::class, 'showEmail'])->name('student.identity.email');
+Route::post('/loa/request/email',      [IdentityController::class, 'sendOtp'])
+    ->middleware('throttle:loa-identity')
+    ->name('student.identity.email.store');
 Route::get('/loa/extend',            [IdentityController::class, 'create'])->name('student.extend');
 Route::post('/loa/extend',           [IdentityController::class, 'store'])
     ->middleware('throttle:loa-identity')

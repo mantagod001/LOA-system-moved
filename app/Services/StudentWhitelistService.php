@@ -17,25 +17,14 @@ class StudentWhitelistService
     public function import(UploadedFile $file): array
     {
         $rows = $this->readRows($file);
-        $headers = array_shift($rows);
-        if (! is_array($headers) || $this->rowIsBlank($headers)) {
-            throw new InvalidArgumentException('The file is empty.');
-        }
-
-        $headers[0] = preg_replace('/^\xEF\xBB\xBF/', '', (string) ($headers[0] ?? '')) ?? (string) ($headers[0] ?? '');
-        $map = $this->headerMap($headers);
-
-        $hasSplitName = isset($map['first_name'], $map['middle_name'], $map['last_name']);
-        $hasFullName = isset($map['name']);
-
-        if (! isset($map['student_id']) || (! $hasSplitName && ! $hasFullName)) {
-            throw new InvalidArgumentException('The file must include student_id, first_name, middle_name, and last_name.');
-        }
+        $extracted = $this->locateHeadersAndData($rows);
+        $map = $extracted['map'];
+        $dataRows = $extracted['rows'];
 
         $summary = ['added' => 0, 'updated' => 0, 'skipped' => 0];
 
-        DB::transaction(function () use ($rows, $map, &$summary) {
-            foreach ($rows as $row) {
+        DB::transaction(function () use ($dataRows, $map, &$summary) {
+            foreach ($dataRows as $row) {
                 if ($this->rowIsBlank($row)) {
                     continue;
                 }
@@ -43,9 +32,11 @@ class StudentWhitelistService
                 $studentId = StudentId::normalize($this->cell($row, $map['student_id']));
                 $email = isset($map['email']) ? trim((string) $this->cell($row, $map['email'])) : '';
                 $contact = isset($map['contact']) ? trim((string) $this->cell($row, $map['contact'])) : '';
+                $gender = isset($map['gender']) ? trim((string) $this->cell($row, $map['gender'])) : '';
+                $program = isset($map['program']) ? trim((string) $this->cell($row, $map['program'])) : '';
                 $parts = $this->namePartsFromRow($row, $map);
 
-                if ($studentId === null || ! filled($parts['first_name']) || ! filled($parts['middle_name']) || ! filled($parts['last_name'])) {
+                if ($studentId === null || ! filled($parts['first_name']) || ! filled($parts['last_name'])) {
                     $summary['skipped']++;
                     continue;
                 }
@@ -55,10 +46,16 @@ class StudentWhitelistService
 
                 $payload = [
                     'first_name' => $parts['first_name'],
-                    'middle_name' => $parts['middle_name'],
+                    'middle_name' => $parts['middle_name'] ?? '',
                     'last_name' => $parts['last_name'],
                 ];
 
+                if ($gender !== '') {
+                    $payload['gender'] = $gender;
+                }
+                if ($program !== '') {
+                    $payload['program'] = $program;
+                }
                 if ($email !== '') {
                     $payload['email'] = $email;
                 }
@@ -90,24 +87,13 @@ class StudentWhitelistService
     public function preview(UploadedFile $file): array
     {
         $rows = $this->readRows($file);
-        $headers = array_shift($rows);
-        if (! is_array($headers) || $this->rowIsBlank($headers)) {
-            throw new InvalidArgumentException('The file is empty.');
-        }
-
-        $headers[0] = preg_replace('/^\xEF\xBB\xBF/', '', (string) ($headers[0] ?? '')) ?? (string) ($headers[0] ?? '');
-        $map = $this->headerMap($headers);
-
-        $hasSplitName = isset($map['first_name'], $map['middle_name'], $map['last_name']);
-        $hasFullName = isset($map['name']);
-
-        if (! isset($map['student_id']) || (! $hasSplitName && ! $hasFullName)) {
-            throw new InvalidArgumentException('The file must include student_id, first_name, middle_name, and last_name.');
-        }
+        $extracted = $this->locateHeadersAndData($rows);
+        $map = $extracted['map'];
+        $dataRows = $extracted['rows'];
 
         $summary = ['added' => 0, 'updated' => 0, 'skipped' => 0, 'rows' => []];
 
-        foreach ($rows as $row) {
+        foreach ($dataRows as $row) {
             if ($this->rowIsBlank($row)) {
                 continue;
             }
@@ -115,15 +101,19 @@ class StudentWhitelistService
             $studentId = StudentId::normalize($this->cell($row, $map['student_id']));
             $email = isset($map['email']) ? trim((string) $this->cell($row, $map['email'])) : '';
             $contact = isset($map['contact']) ? trim((string) $this->cell($row, $map['contact'])) : '';
+            $gender = isset($map['gender']) ? trim((string) $this->cell($row, $map['gender'])) : '';
+            $program = isset($map['program']) ? trim((string) $this->cell($row, $map['program'])) : '';
             $parts = $this->namePartsFromRow($row, $map);
 
-            if ($studentId === null || ! filled($parts['first_name']) || ! filled($parts['middle_name']) || ! filled($parts['last_name'])) {
+            if ($studentId === null || ! filled($parts['first_name']) || ! filled($parts['last_name'])) {
                 $summary['skipped']++;
                 $summary['rows'][] = [
                     'student_id' => $studentId ?? '',
                     'first_name' => $parts['first_name'],
-                    'middle_name' => $parts['middle_name'],
+                    'middle_name' => $parts['middle_name'] ?? '',
                     'last_name' => $parts['last_name'],
+                    'gender' => $gender,
+                    'program' => $program,
                     'email' => $email,
                     'contact_number' => $contact,
                     'result' => 'skip',
@@ -136,9 +126,15 @@ class StudentWhitelistService
             $existing = StudentWhitelist::query()->where('student_id', $studentId)->first();
             $payload = [
                 'first_name' => $parts['first_name'],
-                'middle_name' => $parts['middle_name'],
+                'middle_name' => $parts['middle_name'] ?? '',
                 'last_name' => $parts['last_name'],
             ];
+            if ($gender !== '') {
+                $payload['gender'] = $gender;
+            }
+            if ($program !== '') {
+                $payload['program'] = $program;
+            }
             if ($email !== '') {
                 $payload['email'] = $email;
             }
@@ -150,8 +146,10 @@ class StudentWhitelistService
             $summary['rows'][] = [
                 'student_id' => $studentId,
                 'first_name' => $parts['first_name'],
-                'middle_name' => $parts['middle_name'],
+                'middle_name' => $parts['middle_name'] ?? '',
                 'last_name' => $parts['last_name'],
+                'gender' => $gender !== '' ? $gender : (string) ($existing->gender ?? ''),
+                'program' => $program !== '' ? $program : (string) ($existing->program ?? ''),
                 'email' => $email !== '' ? $email : (string) ($existing->email ?? ''),
                 'contact_number' => $contact !== '' ? $contact : (string) ($existing->contact_number ?? ''),
                 'result' => $existing ? 'update' : 'new',
@@ -344,6 +342,71 @@ class StudentWhitelistService
     }
 
     /**
+     * Locate the header row anywhere in the first 15 rows of the spreadsheet,
+     * ignoring any blank rows or school banner / title rows.
+     *
+     * @param  list<list<string|null>>  $rows
+     * @return array{map: array<string, int>, rows: list<list<string|null>>}
+     */
+    private function locateHeadersAndData(array $rows): array
+    {
+        if (empty($rows)) {
+            throw new InvalidArgumentException('The file is empty.');
+        }
+
+        $searchLimit = min(count($rows), 15);
+        for ($i = 0; $i < $searchLimit; $i++) {
+            $candidate = $rows[$i];
+            if (! is_array($candidate) || $this->rowIsBlank($candidate)) {
+                continue;
+            }
+
+            // Strip UTF-8 BOM if present on the first cell
+            if (isset($candidate[0])) {
+                $candidate[0] = preg_replace('/^\xEF\xBB\xBF/', '', (string) $candidate[0]) ?? (string) $candidate[0];
+            }
+
+            $map = $this->headerMap($candidate);
+            $hasSplitName = isset($map['first_name'], $map['last_name']);
+            $hasFullName = isset($map['name']);
+
+            if (isset($map['student_id']) && ($hasSplitName || $hasFullName)) {
+                return [
+                    'map'  => $map,
+                    'rows' => array_slice($rows, $i + 1),
+                ];
+            }
+        }
+
+        // Diagnostics for clear error message
+        $firstNonEmpty = null;
+        foreach ($rows as $r) {
+            if (is_array($r) && ! $this->rowIsBlank($r)) {
+                $firstNonEmpty = $r;
+                break;
+            }
+        }
+
+        $detected = [];
+        if ($firstNonEmpty) {
+            foreach ($firstNonEmpty as $cell) {
+                $val = trim((string) $cell);
+                if ($val !== '') {
+                    $detected[] = '"' . $val . '"';
+                }
+            }
+        }
+
+        $hint = ! empty($detected)
+            ? ' (Detected row headers: ' . implode(', ', array_slice($detected, 0, 8)) . ')'
+            : '';
+
+        throw new InvalidArgumentException(
+            'The file must include column headers for Student ID, First Name (or Given Name), and Last Name.' . $hint
+        );
+    }
+
+    /**
      * @param  list<string|null>  $headers
      * @return array<string, int>
      */
@@ -352,21 +415,106 @@ class StudentWhitelistService
         $map = [];
 
         foreach ($headers as $index => $header) {
-            $key = $this->normalizeHeader((string) $header);
+            $raw = trim((string) $header);
+            $key = $this->normalizeHeader($raw);
+            $clean = str_replace(' ', '', $key);
 
-            if (in_array($key, ['student id', 'id', 'student no', 'student number', 'studentno', 'stud id'], true)) {
+            if ($clean === '') {
+                continue;
+            }
+
+            // ── Student ID ───────────────────────────────────────────────────────
+            if (
+                in_array($clean, [
+                    'studentid', 'id', 'studentno', 'studentnumber', 'studid', 'studno',
+                    'idnumber', 'idno', 'studentidno', 'studentidnumber', 'studentnum',
+                    'idnum', 'student', 'rollno', 'srn', 'srcode', 'idnbr', 'studnum',
+                ], true)
+                || str_starts_with($clean, 'studentid')
+                || str_starts_with($clean, 'studentno')
+                || str_starts_with($clean, 'idnumber')
+                || str_starts_with($clean, 'idno')
+                || (str_contains($key, 'student') && (str_contains($key, 'id') || str_contains($key, 'no') || str_contains($key, 'num')))
+            ) {
                 $map['student_id'] = $index;
-            } elseif (in_array($key, ['first name', 'firstname', 'fname', 'given name'], true)) {
+            }
+            // ── First / Given Name ───────────────────────────────────────────────
+            elseif (
+                in_array($clean, [
+                    'firstname', 'first', 'fname', 'givenname', 'given', 'givennames', 'firstnames',
+                ], true)
+                || str_contains($clean, 'given')
+                || str_starts_with($clean, 'firstname')
+                || (str_contains($key, 'first') && str_contains($key, 'name'))
+            ) {
                 $map['first_name'] = $index;
-            } elseif (in_array($key, ['middle name', 'middlename', 'mname', 'middle initial'], true)) {
+            }
+            // ── Middle Name / Initial ────────────────────────────────────────────
+            elseif (
+                in_array($clean, [
+                    'middlename', 'middle', 'mname', 'mi', 'middleinitial', 'middlenameinitial',
+                ], true)
+                || str_starts_with($clean, 'middlename')
+                || (str_contains($key, 'middle') && (str_contains($key, 'name') || str_contains($key, 'initial')))
+            ) {
                 $map['middle_name'] = $index;
-            } elseif (in_array($key, ['last name', 'lastname', 'lname', 'surname', 'family name'], true)) {
+            }
+            // ── Last Name / Surname ──────────────────────────────────────────────
+            elseif (
+                in_array($clean, [
+                    'lastname', 'last', 'lname', 'surname', 'surnames', 'familyname',
+                ], true)
+                || str_starts_with($clean, 'lastname')
+                || str_starts_with($clean, 'surname')
+                || str_contains($clean, 'family')
+                || (str_contains($key, 'last') && str_contains($key, 'name'))
+            ) {
                 $map['last_name'] = $index;
-            } elseif (in_array($key, ['name', 'student name', 'full name', 'fullname', 'studentname'], true)) {
+            }
+            // ── Full Name (combined in single column) ────────────────────────────
+            elseif (
+                in_array($clean, [
+                    'name', 'fullname', 'studentname', 'nameofstudent', 'studentsname', 'learnername',
+                ], true)
+                || (str_contains($key, 'student') && str_contains($key, 'name') && ! str_contains($key, 'id') && ! str_contains($key, 'no'))
+            ) {
                 $map['name'] = $index;
-            } elseif (in_array($key, ['email', 'e mail', 'student email', 'email address'], true)) {
+            }
+            // ── Gender / Sex ─────────────────────────────────────────────────────
+            elseif (
+                in_array($clean, [
+                    'gender', 'sex', 'gendersex', 'sexgender',
+                ], true)
+                || str_contains($clean, 'gender')
+                || str_contains($clean, 'sex')
+            ) {
+                $map['gender'] = $index;
+            }
+            // ── Program / Course ─────────────────────────────────────────────────
+            elseif (
+                in_array($clean, [
+                    'program', 'course', 'degree', 'curriculum', 'programofstudy',
+                    'programcourse', 'courseprogram', 'degreeprogram', 'coursedegree',
+                    'prog', 'coursecode', 'programcode',
+                ], true)
+                || str_contains($clean, 'program')
+                || str_contains($clean, 'course')
+                || str_contains($clean, 'degree')
+                || str_contains($clean, 'curriculum')
+            ) {
+                $map['program'] = $index;
+            }
+            // ── Email ────────────────────────────────────────────────────────────
+            elseif (str_contains($clean, 'email') || str_contains($clean, 'mail')) {
                 $map['email'] = $index;
-            } elseif (in_array($key, ['contact number', 'contact', 'phone', 'mobile', 'contact no', 'phone number', 'cellphone'], true)) {
+            }
+            // ── Contact / Phone ──────────────────────────────────────────────────
+            elseif (
+                str_contains($clean, 'contact')
+                || str_contains($clean, 'phone')
+                || str_contains($clean, 'mobile')
+                || str_contains($clean, 'cell')
+            ) {
                 $map['contact'] = $index;
             }
         }
@@ -377,10 +525,10 @@ class StudentWhitelistService
     private function normalizeHeader(string $header): string
     {
         $header = strtolower(trim($header));
-        $header = str_replace(['_', '-'], ' ', $header);
+        $header = str_replace(['_', '-', '/', '.', ',', ':', ';', '(', ')'], ' ', $header);
         $header = preg_replace('/\s+/', ' ', $header) ?? $header;
 
-        return $header;
+        return trim($header);
     }
 
     /** @param  list<string|null>  $row */

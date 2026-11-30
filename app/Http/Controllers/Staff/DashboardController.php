@@ -28,6 +28,7 @@ class DashboardController extends Controller
         $loas = LoaRequest::query()
             ->with(['department', 'program', 'parentLoa', 'extensions', 'presidentActor', 'deptHeadActor', 'sasoActor', 'campusDirectorActor'])
             ->scopeForUser($user)
+            ->withoutSuperseded()
             ->when($filterStatus, fn ($q) => $q->applyStatusFilter($filterStatus), fn ($q) => $q->where('status', '!=', 'draft'))
             ->when($filterSearch, fn ($q) => $q->where(function ($q2) use ($filterSearch) {
                 $q2->where('full_name', 'like', "%{$filterSearch}%")
@@ -38,10 +39,10 @@ class DashboardController extends Controller
             ->paginate(25)
             ->withQueryString();
 
-        $overdueQuery = LoaRequest::query()->scopeForUser($user)->overdue();
+        $overdueQuery = LoaRequest::query()->scopeForUser($user)->withoutSuperseded()->overdue();
 
         $stats = [
-            'total'      => LoaRequest::query()->scopeForUser($user)->where('status', '!=', 'draft')->count(),
+            'total'      => LoaRequest::query()->scopeForUser($user)->withoutSuperseded()->where('status', '!=', 'draft')->count(),
             'overdue'    => (clone $overdueQuery)->count(),
             'activeRole' => $user->role->label(),
         ];

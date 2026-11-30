@@ -306,6 +306,31 @@ class LoaRequest extends Model
         return $query;
     }
 
+    public function scopeWithoutSuperseded(Builder $query): Builder
+    {
+        return $query->whereDoesntHave('extensions', function ($q) {
+            $q->where('status', '!=', 'draft');
+        });
+    }
+
+    public function hasActiveExtension(): bool
+    {
+        if ($this->relationLoaded('extensions')) {
+            return $this->extensions->where('status', '!=', 'draft')->isNotEmpty();
+        }
+
+        return $this->extensions()->where('status', '!=', 'draft')->exists();
+    }
+
+    public function activeExtension(): ?self
+    {
+        if ($this->relationLoaded('extensions')) {
+            return $this->extensions->where('status', '!=', 'draft')->first();
+        }
+
+        return $this->extensions()->where('status', '!=', 'draft')->first();
+    }
+
     public function scopeOverdue(Builder $query): Builder
     {
         return $query
@@ -413,10 +438,6 @@ class LoaRequest extends Model
     /** @return list<string> */
     public function approvalStageOrder(): array
     {
-        if ($this->isExtension()) {
-            return ['president', 'dept_head', 'saso', 'campus_director'];
-        }
-
         return ['dept_head', 'saso', 'campus_director'];
     }
 
@@ -517,7 +538,7 @@ class LoaRequest extends Model
         return $this->stageStatus($stage);
     }
 
-    private function roleStageKey(User $user): ?string
+    public function roleStageKey(User $user): ?string
     {
         return match ($user->role) {
             UserRole::President       => $this->isExtension() ? 'president' : null,
@@ -528,7 +549,7 @@ class LoaRequest extends Model
         };
     }
 
-    private function priorStagesAllApproved(string $stageKey): bool
+    public function priorStagesAllApproved(string $stageKey): bool
     {
         $order = $this->approvalStageOrder();
         $idx = array_search($stageKey, $order, true);
@@ -544,6 +565,29 @@ class LoaRequest extends Model
         }
 
         return true;
+    }
+
+    public function missingPriorStageLabel(?string $stageKey): ?string
+    {
+        if ($stageKey === null) {
+            return null;
+        }
+
+        $order = $this->approvalStageOrder();
+        $idx = array_search($stageKey, $order, true);
+        if ($idx === false || $idx === 0) {
+            return null;
+        }
+
+        for ($i = 0; $i < $idx; $i++) {
+            $priorKey = $order[$i];
+            $priorStatus = $this->stageStatus($priorKey);
+            if (! $priorStatus || ! $priorStatus->is(ApprovalStageStatus::Approved)) {
+                return self::stageLabel($priorKey);
+            }
+        }
+
+        return null;
     }
 
     public function canBeApprovedBy(User $user): bool
@@ -569,6 +613,57 @@ class LoaRequest extends Model
     public function canBeRejectedBy(User $user): bool
     {
         return $this->canBeApprovedBy($user);
+    }
+
+    public function canBeReopenedBy(User $user): bool
+    {
+        if ($this->status !== 'rejected') {
+            return false;
+        }
+
+        if ($user->role->is(UserRole::Administrator) || $user->role->is(UserRole::SasoOfficer) || $user->role->is(UserRole::CampusDirector)) {
+            return true;
+        }
+
+        if ($user->role->is(UserRole::DepartmentHead)) {
+            return $user->department_id && (int) $user->department_id === (int) $this->department_id;
+        }
+
+        return false;
+    }
+
+    public function undoRejection(User $user): void
+    {
+        if (! $this->canBeReopenedBy($user)) {
+            abort(403);
+        }
+
+        $stageKey = null;
+        foreach ($this->approvalStageOrder() as $key) {
+            if ($this->stageStatus($key)?->is(ApprovalStageStatus::Rejected)) {
+                $stageKey = $key;
+                break;
+            }
+        }
+
+        \Illuminate\Support\Facades\DB::transaction(function () use ($stageKey) {
+            $updates = [
+                'status'                    => 'submitted',
+                'rejected_at'               => null,
+                'rejected_by'               => null,
+                'rejection_reason'          => null,
+                'resubmit_token_hash'       => null,
+                'resubmit_token_expires_at' => null,
+            ];
+
+            if ($stageKey) {
+                $updates["{$stageKey}_status"] = ApprovalStageStatus::Pending;
+                $updates["{$stageKey}_at"]     = null;
+                $updates["{$stageKey}_by"]     = null;
+            }
+
+            $this->update($updates);
+        });
     }
 
     public function markApprovedBy(User $user): void
@@ -940,6 +1035,21 @@ class LoaRequest extends Model
             ->where('status', 'approved')
             ->where('student_id', $studentId)
             ->whereRaw('LOWER(email) = ?', [strtolower($email)])
+            ->latest('id')
+            ->first();
+    }
+
+    public static function activeForStudentId(string $studentId): ?self
+    {
+        return static::query()
+            ->where('student_id', $studentId)
+            ->whereNotIn('status', ['rejected', 'discontinued'])
+            ->where(function ($q) {
+                $q->where('status', '!=', 'draft')
+                    ->orWhereHas('accessToken', function ($token) {
+                        $token->where('expires_at', '>', now())->whereNull('used_at');
+                    });
+            })
             ->latest('id')
             ->first();
     }

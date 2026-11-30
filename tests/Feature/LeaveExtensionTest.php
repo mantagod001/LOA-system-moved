@@ -78,11 +78,20 @@ class LeaveExtensionTest extends TestCase
 
         $parent = $this->createApprovedLeave('2021-0100', 'ana@evsu.edu.ph');
 
+        \App\Models\StudentWhitelist::query()->create([
+            'student_id'  => '2021-0100',
+            'first_name'  => 'Ana',
+            'middle_name' => null,
+            'last_name'   => 'Reyes',
+        ]);
+
         $this->from(route('student.identity'))
             ->post(route('student.identity.store'), [
-                'email' => 'ana@evsu.edu.ph',
+                'student_id' => '2021-0100',
+                'first_name' => 'Ana',
+                'last_name'  => 'Reyes',
             ])
-            ->assertSessionHasErrors(['email']);
+            ->assertSessionHasErrors(['student_id']);
 
         $this->post(route('student.extend.store'), [
             'student_id' => '2021-0100',
@@ -157,7 +166,7 @@ class LeaveExtensionTest extends TestCase
             ->assertSeeText('What to do next');
     }
 
-    public function test_president_cannot_approve_regular_leave(): void
+    public function test_president_cannot_approve_leave(): void
     {
         $loa = $this->createSubmittedLeave();
         $president = User::factory()->create(['role' => UserRole::President]);
@@ -171,41 +180,22 @@ class LeaveExtensionTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_president_sees_only_extensions(): void
-    {
-        $regular = $this->createSubmittedLeave();
-        $parent = $this->createApprovedLeave('2021-0200', 'ext@evsu.edu.ph');
-        $extension = $this->createSubmittedExtension($parent);
-
-        $president = User::factory()->create(['role' => UserRole::President]);
-
-        $this->actingAs($president)
-            ->get(route('staff.dashboard'))
-            ->assertOk()
-            ->assertSeeText($extension->control_number)
-            ->assertDontSeeText($regular->control_number, false);
-    }
-
-    public function test_department_head_cannot_approve_extension_before_president(): void
+    public function test_saso_cannot_approve_extension_before_department_head(): void
     {
         $parent = $this->createApprovedLeave('2021-0300', 'lee@evsu.edu.ph');
         $extension = $this->createSubmittedExtension($parent);
-        $dh = User::factory()->create([
-            'role' => UserRole::DepartmentHead,
-            'department_id' => $this->dcs->id,
-        ]);
+        $saso = User::factory()->create(['role' => UserRole::SasoOfficer]);
 
-        $this->actingAs($dh)
+        $this->actingAs($saso)
             ->post(route('staff.loa.approve', $extension))
             ->assertForbidden();
     }
 
-    public function test_extension_runs_president_then_three_campus_steps(): void
+    public function test_extension_runs_three_campus_steps(): void
     {
         $parent = $this->createApprovedLeave('2021-0400', 'mia@evsu.edu.ph');
         $extension = $this->createSubmittedExtension($parent);
 
-        $president = User::factory()->create(['role' => UserRole::President]);
         $dh = User::factory()->create([
             'role' => UserRole::DepartmentHead,
             'department_id' => $this->dcs->id,
@@ -213,16 +203,13 @@ class LeaveExtensionTest extends TestCase
         $saso = User::factory()->create(['role' => UserRole::SasoOfficer]);
         $cd = User::factory()->create(['role' => UserRole::CampusDirector]);
 
-        $this->actingAs($president)
-            ->post(route('staff.loa.approve', $extension))
-            ->assertRedirect(route('staff.pipeline'));
+        $this->actingAs($dh)->post(route('staff.loa.approve', $extension))->assertRedirect();
 
         $fresh = $extension->fresh();
-        $this->assertTrue($fresh->president_status->is(ApprovalStageStatus::Approved));
-        $this->assertTrue($fresh->dept_head_status->is(ApprovalStageStatus::Pending));
+        $this->assertTrue($fresh->dept_head_status->is(ApprovalStageStatus::Approved));
+        $this->assertTrue($fresh->saso_status->is(ApprovalStageStatus::Pending));
         $this->assertSame('submitted', $fresh->status);
 
-        $this->actingAs($dh)->post(route('staff.loa.approve', $extension))->assertRedirect();
         $this->actingAs($saso)->post(route('staff.loa.approve', $extension))->assertRedirect();
         $this->actingAs($cd)->post(route('staff.loa.approve', $extension))->assertRedirect();
 
@@ -266,6 +253,67 @@ class LeaveExtensionTest extends TestCase
         $loa->save();
 
         return $loa->fresh();
+    }
+
+    public function test_extended_loa_shows_only_extension_on_dashboard_and_pipeline_no_duplicates(): void
+    {
+        $dh = User::query()->where('role', UserRole::DepartmentHead)->firstOrFail();
+        $parent = $this->createApprovedLeave('2021-0200', 'student200@evsu.edu.ph');
+        $ext = $this->createSubmittedExtension($parent);
+
+        // On Dashboard: only extension appears, parent LOA is excluded
+        $res = $this->actingAs($dh)->get(route('staff.dashboard'));
+        $res->assertOk();
+        $res->assertSee($ext->control_number);
+        $res->assertDontSee($parent->control_number);
+
+        // On Pipeline: only extension appears, parent LOA is excluded
+        $pipe = $this->actingAs($dh)->get(route('staff.pipeline'));
+        $pipe->assertOk();
+        $pipe->assertSee($ext->control_number);
+        $pipe->assertDontSee($parent->control_number);
+
+        // On Parent LOA detail page: shows extension notice banner
+        $detail = $this->actingAs($dh)->get(route('staff.loa.show', $parent));
+        $detail->assertOk();
+        $detail->assertSee('An extension request has been filed for this leave');
+        $detail->assertSee($ext->control_number);
+
+        // On Extension detail page: shows link to parent LOA
+        $extDetail = $this->actingAs($dh)->get(route('staff.loa.show', $ext));
+        $extDetail->assertOk();
+        $extDetail->assertSee($parent->control_number);
+    }
+
+    public function test_extension_lookup_api_returns_approved_leave_and_locks_email(): void
+    {
+        $parent = $this->createApprovedLeave('2021-0205', 'verified205@evsu.edu.ph');
+
+        $res = $this->getJson(route('api.students.extension-lookup', ['student_id' => '2021-0205']));
+        $res->assertOk();
+        $res->assertJson([
+            'found'          => true,
+            'student_id'     => '2021-0205',
+            'email'          => 'verified205@evsu.edu.ph',
+            'control_number' => $parent->control_number,
+        ]);
+    }
+
+    public function test_extension_submission_enforces_approved_leave_email(): void
+    {
+        Mail::fake();
+
+        $parent = $this->createApprovedLeave('2021-0206', 'owner206@evsu.edu.ph');
+
+        // Submitting with matching student ID even without typing email resolves the approved email
+        $res = $this->post(route('student.extend.store'), [
+            'student_id' => '2021-0206',
+        ]);
+        $res->assertRedirect();
+
+        Mail::assertSent(LoaOtpMail::class, function ($mail) {
+            return $mail->hasTo('owner206@evsu.edu.ph');
+        });
     }
 
     private function createApprovedLeave(string $studentId, string $email): LoaRequest
@@ -347,7 +395,7 @@ class LeaveExtensionTest extends TestCase
             'parent_phone'        => $parent->parent_phone,
             'status'              => 'submitted',
             'submitted_at'        => now(),
-            'president_status'    => ApprovalStageStatus::Pending,
+            'dept_head_status'    => ApprovalStageStatus::Pending,
         ]);
         $loa->assignControlNumber();
         $loa->save();

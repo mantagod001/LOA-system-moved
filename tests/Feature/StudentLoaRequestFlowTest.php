@@ -93,8 +93,16 @@ class StudentLoaRequestFlowTest extends TestCase
         $program    = Program::query()->where('code', 'BSIT')->firstOrFail();
         $this->listStudent('juan@evsu.edu.ph', '2021-0001', 'Juan', 'Dela', 'Cruz');
 
-        // ── Step 1: submit email → redirects to verify/{token} ───────────────
+        // ── Step 1: submit student info → redirects to email step ────────────
         $response = $this->post('/loa/request', [
+            'student_id' => '2021-0001',
+            'first_name' => 'Juan',
+            'last_name'  => 'Cruz',
+        ]);
+        $response->assertRedirect(route('student.identity.email'));
+
+        // ── Step 2: submit active email → sends OTP and redirects to verify/{token} ──
+        $response = $this->post('/loa/request/email', [
             'email' => 'juan@evsu.edu.ph',
         ]);
 
@@ -146,8 +154,12 @@ class StudentLoaRequestFlowTest extends TestCase
             ->assertOk()
             ->assertSee('EVSU-SASO-F-040');
 
-        // ── Step 6: duplicate email blocked after OTP verified ────────────────
-        $this->post('/loa/request', [
+        // ── Step 6: duplicate email blocked while active token exists ─────────
+        $this->withSession(['verified_student' => [
+            'student_id' => '2021-0001',
+            'first_name' => 'Juan',
+            'last_name' => 'Cruz',
+        ]])->post('/loa/request/email', [
             'email' => 'juan@evsu.edu.ph',
         ])->assertSessionHasErrors(['email']);
 
@@ -279,8 +291,14 @@ class StudentLoaRequestFlowTest extends TestCase
         $cd = \App\Models\User::query()->where('email', 'director@evsu.edu.ph')->firstOrFail();
         $this->listStudent('student@evsu.edu.ph', '2022-12345', 'Maria', 'Santos', 'Dela Cruz');
 
-        // ── 1. Student requests OTP with email only ───────────────────────────
+        // ── 1. Student requests OTP with student record + active email ───────
         $this->post('/loa/request', [
+            'student_id' => '2022-12345',
+            'first_name' => 'Maria',
+            'last_name'  => 'Dela Cruz',
+        ])->assertRedirect(route('student.identity.email'));
+
+        $this->post('/loa/request/email', [
             'email' => 'student@evsu.edu.ph',
         ])->assertRedirect();
 
@@ -306,8 +324,12 @@ class StudentLoaRequestFlowTest extends TestCase
             'otp' => $knownOtp,
         ])->assertRedirect(route('student.identity.sent'));
 
-        // ── 3. Student tries to request again with same email → blocked ───────
-        $this->post('/loa/request', [
+        // ── 3. Student tries to request again with same email while active → blocked ───────
+        $this->withSession(['verified_student' => [
+            'student_id' => '2022-12345',
+            'first_name' => 'Maria',
+            'last_name' => 'Dela Cruz',
+        ]])->post('/loa/request/email', [
             'email' => 'student@evsu.edu.ph',
         ])->assertSessionHasErrors(['email']);
 
@@ -381,8 +403,10 @@ class StudentLoaRequestFlowTest extends TestCase
 
         // ── 11. Student tries to request another new leave → blocked ──────────
         $this->post('/loa/request', [
-            'email' => 'student@evsu.edu.ph',
-        ])->assertSessionHasErrors(['email']);
+            'student_id' => '2022-12345',
+            'first_name' => 'Maria',
+            'last_name'  => 'Dela Cruz',
+        ])->assertSessionHasErrors(['student_id']);
 
         // ── 12. Student requests extension at /loa/extend ─────────────────────
         $this->post(route('student.extend.store'), [
@@ -436,18 +460,33 @@ class StudentLoaRequestFlowTest extends TestCase
         $this->listStudent('student.flow@evsu.edu.ph', '2024-44444', 'Flow', 'Test', 'Student');
         $this->listStudent('student.flow2@evsu.edu.ph', '2024-55555', 'Juan', 'Rizal', 'Mercado');
 
-        // 1. Non-EVSU email is rejected
-        $this->post('/loa/request', ['email' => 'student@gmail.com'])
-            ->assertSessionHasErrors(['email']);
+        // 1. Unlisted student record is rejected
+        $this->post('/loa/request', [
+            'student_id' => '2024-99999',
+            'first_name' => 'Not',
+            'last_name'  => 'Listed',
+        ])->assertSessionHasErrors(['student_id']);
 
-        // 2. Valid EVSU email receives OTP
-        $this->post('/loa/request', ['email' => 'student.flow@evsu.edu.ph'])
+        // 2. Valid student record proceeds to email step, accepts active personal email and sends OTP
+        $this->post('/loa/request', [
+            'student_id' => '2024-44444',
+            'first_name' => 'Flow',
+            'last_name'  => 'Student',
+        ])->assertRedirect(route('student.identity.email'));
+
+        $this->post('/loa/request/email', ['email' => 'student.flow@gmail.com'])
             ->assertRedirect();
         Mail::assertSent(LoaOtpMail::class);
 
-        // 3. User goes back / starts over before verifying OTP, and uses an updated email
+        // 3. User goes back / starts over before verifying OTP, and uses an updated student record
         $this->get('/loa/request')->assertOk();
-        $this->post('/loa/request', ['email' => 'student.flow2@evsu.edu.ph'])
+        $this->post('/loa/request', [
+            'student_id' => '2024-55555',
+            'first_name' => 'Juan',
+            'last_name'  => 'Mercado',
+        ])->assertRedirect(route('student.identity.email'));
+
+        $this->post('/loa/request/email', ['email' => 'student.flow2@evsu.edu.ph'])
             ->assertRedirect();
 
         $tokenRecord = LoaAccessToken::query()
@@ -486,7 +525,11 @@ class StudentLoaRequestFlowTest extends TestCase
             ->assertSee('Check your email');
 
         // 7. Re-requesting with same email while token is active is blocked
-        $this->post('/loa/request', ['email' => 'student.flow2@evsu.edu.ph'])
+        $this->withSession(['verified_student' => [
+            'student_id' => '2024-55555',
+            'first_name' => 'Juan',
+            'last_name' => 'Mercado',
+        ]])->post('/loa/request/email', ['email' => 'student.flow2@evsu.edu.ph'])
             ->assertSessionHasErrors(['email']);
 
         // 8. Open form link -> form renders editable inputs without disabled/readonly
@@ -566,9 +609,12 @@ class StudentLoaRequestFlowTest extends TestCase
             'student_id'     => '2024-55555',
         ])->assertOk()->assertSee('Fully Approved');
 
-        // 16. New leave request with this email is blocked
-        $this->post('/loa/request', ['email' => 'student.flow2@evsu.edu.ph'])
-            ->assertSessionHasErrors(['email']);
+        // 16. New leave request with this student is blocked
+        $this->post('/loa/request', [
+            'student_id' => '2024-55555',
+            'first_name' => 'Juan',
+            'last_name'  => 'Mercado',
+        ])->assertSessionHasErrors(['student_id']);
 
         // 17. Extension retains student_id and locks pre-filled identity
         $this->post(route('student.extend.store'), [

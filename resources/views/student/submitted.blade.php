@@ -75,7 +75,7 @@
             <p class="mb-2 text-sm font-semibold text-maroon-900">What happens next</p>
             <p class="text-sm leading-relaxed text-maroon-800/80">
                 @if ($loa->isExtension())
-                    The President will review this extension first, then Department Head, SASO, and Campus Director.
+                    Your Department Head will review your extension first, followed by the SASO Officer and Campus Director.
                 @else
                     Your Department Head will review your application first, followed by the SASO Officer and Campus Director.
                 @endif

@@ -62,7 +62,7 @@ class LeaveOverdueTest extends TestCase
         $this->actingAs($saso)
             ->get(route('staff.dashboard'))
             ->assertOk()
-            ->assertSeeText('Overdue returns')
+            ->assertSeeText('Exceeded leaves')
             ->assertSeeText($loa->control_number)
             ->assertSeeText('Expected return date has passed');
 

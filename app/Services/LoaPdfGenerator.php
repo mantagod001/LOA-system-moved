@@ -89,6 +89,10 @@ class LoaPdfGenerator
             }
         }
 
+        // Student signature: (Sgd.) above the printed name
+        $pdf->SetFont(self::FONT, 'I', 10);
+        $this->place($pdf, 1.35, 5.94, '(Sgd.)');
+
         // Student name — 11pt bold
         $pdf->SetFont(self::FONT, 'B', 11);
         $this->place($pdf, 0.87, 6.12, $loa->full_name ?? '');
@@ -112,17 +116,29 @@ class LoaPdfGenerator
             $this->place($pdf, 4.65, 6.20, $line2);
         }
 
-        // Signatories — 11pt bold
-        $pdf->SetFont(self::FONT, 'B', 11);
+        // Department Head signature & name
+        if ($loa->deptHeadActor) {
+            $pdf->SetFont(self::FONT, 'I', 10);
+            $this->place($pdf, 3.65, 7.07, '(Sgd.)');
+            $pdf->SetFont(self::FONT, 'B', 11);
+            $this->place($pdf, 3.13, 7.25, $loa->deptHeadActor->name);
+        }
 
-        // Department Head name
-        $this->place($pdf, 3.13, 7.25, $loa->deptHeadActor?->name ?? '');
+        // SASO Officer signature & name
+        if ($loa->sasoActor) {
+            $pdf->SetFont(self::FONT, 'I', 10);
+            $this->place($pdf, 3.65, 7.94, '(Sgd.)');
+            $pdf->SetFont(self::FONT, 'B', 11);
+            $this->place($pdf, 3.13, 8.12, $loa->sasoActor->name);
+        }
 
-        // SASO Officer name
-        $this->place($pdf, 3.13, 8.12, $loa->sasoActor?->name ?? '');
-
-        // Campus Director name
-        $this->place($pdf, 3.13, 9.37, $loa->campusDirectorActor?->name ?? '');
+        // Campus Director signature & name
+        if ($loa->campusDirectorActor) {
+            $pdf->SetFont(self::FONT, 'I', 10);
+            $this->place($pdf, 3.65, 9.19, '(Sgd.)');
+            $pdf->SetFont(self::FONT, 'B', 11);
+            $this->place($pdf, 3.13, 9.37, $loa->campusDirectorActor->name);
+        }
 
         // Return raw PDF binary
         return $pdf->Output('loa.pdf', 'S');

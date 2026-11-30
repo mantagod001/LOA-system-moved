@@ -18,8 +18,12 @@
 
         <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
             @auth
-                <a href="{{ route('staff.dashboard') }}"
+                <a href="{{ route('staff.pipeline') }}"
                     class="rounded-xl bg-maroon-900 px-5 py-2.5 text-sm font-semibold text-cream-50 hover:bg-maroon-800">
+                    Go to Pipeline
+                </a>
+                <a href="{{ route('staff.dashboard') }}"
+                    class="rounded-xl border border-maroon-900/20 bg-white px-5 py-2.5 text-sm font-semibold text-maroon-900 hover:bg-cream-100">
                     Back to Dashboard
                 </a>
             @else

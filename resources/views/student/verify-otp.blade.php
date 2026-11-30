@@ -4,7 +4,7 @@
 @section('title', 'Enter verification code')
 
 @section('content')
-<x-page-shell eyebrow="Step 2 of 2 · Verify email" title="Enter your code">
+<x-page-shell eyebrow="Verification · Enter code" title="Enter your code">
     <x-slot:lead>
         We sent a 6-digit code to <strong>{{ $email }}</strong>.
         Enter it below to verify your email. Once verified, we'll send your {{ $isExtension ? 'leave extension' : 'LOA' }} form link to that address.

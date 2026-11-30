@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Staff;
 
 use App\Http\Controllers\Controller;
 use App\Enums\AcademicSemester;
+use App\Enums\ApprovalStageStatus;
 use App\Models\LoaAttachment;
 use App\Models\LoaRequest;
 use App\Services\LoaPdfGenerator;
@@ -42,6 +43,7 @@ class LoaRequestController extends Controller
 
         $baseScope = LoaRequest::query()
             ->scopeForUser($user)
+            ->withoutSuperseded()
             ->when($filterDept && ! $isDh, fn ($q) => $q->where('department_id', $filterDept))
             ->when($filterSearch, fn ($q) => $q->where(function ($q2) use ($filterSearch) {
                 $q2->where('full_name', 'like', "%{$filterSearch}%")
@@ -92,7 +94,14 @@ class LoaRequestController extends Controller
 
     public function show(LoaRequest $loaRequest): View|RedirectResponse
     {
-        abort_unless(auth()->user()->canViewLoaRequest($loaRequest), 403);
+        $user = auth()->user();
+        abort_unless(
+            $user->canViewLoaRequest($loaRequest),
+            403,
+            $user->role->is(\App\Enums\UserRole::DepartmentHead)
+                ? 'Department Heads can only view LOA requests from their own department (' . ($user->department?->name ?? 'your department') . ').'
+                : 'You do not have permission to view this application.'
+        );
 
         $loaRequest->load([
             'department',
@@ -149,9 +158,18 @@ class LoaRequestController extends Controller
 
     public function approve(Request $request, LoaRequest $loaRequest): RedirectResponse
     {
+        $user = $request->user();
+        $stageKey = $loaRequest->roleStageKey($user);
+
+        // If this user already approved their stage (e.g. duplicate POST from rapid double-click or reload), redirect cleanly
+        if ($stageKey && $loaRequest->stageStatus($stageKey)?->is(ApprovalStageStatus::Approved)) {
+            return redirect()
+                ->route('staff.pipeline', $request->only(['status', 'department_id', 'search']))
+                ->with('status', "LOA {$loaRequest->control_number} approved by {$user->role->label()}.");
+        }
+
         $this->authorize('approve', $loaRequest);
 
-        $user = $request->user();
         $loaRequest->markApprovedBy($user);
 
         return redirect()->route('staff.pipeline', $request->only(['status', 'department_id', 'search']))->with('status', "LOA {$loaRequest->control_number} approved by {$user->role->label()}.");
@@ -159,6 +177,15 @@ class LoaRequestController extends Controller
 
     public function reject(Request $request, LoaRequest $loaRequest): RedirectResponse
     {
+        $user = $request->user();
+        $stageKey = $loaRequest->roleStageKey($user);
+
+        // If already rejected by an approving officer, handle duplicate POST cleanly
+        if ($stageKey && $loaRequest->status === 'rejected') {
+            return redirect()->route('staff.pipeline', $request->only(['status', 'department_id', 'search']))
+                ->with('status', "LOA {$loaRequest->control_number} has already been rejected.");
+        }
+
         $this->authorize('reject', $loaRequest);
 
         $request->validate([
@@ -167,14 +194,39 @@ class LoaRequestController extends Controller
             'reason.required' => 'A rejection reason is required.',
         ]);
 
-        $user = $request->user();
         $loaRequest->markRejectedBy($user, $request->input('reason'));
 
         return redirect()->route('staff.pipeline', $request->only(['status', 'department_id', 'search']))->with('status', "LOA {$loaRequest->control_number} rejected by {$user->role->label()}.");
     }
 
+    public function reopen(Request $request, LoaRequest $loaRequest): RedirectResponse
+    {
+        // If already re-approved / active in review, redirect cleanly
+        if ($loaRequest->status !== 'rejected') {
+            return redirect()
+                ->route('staff.loa.show', $loaRequest)
+                ->with('status', "Application {$loaRequest->control_number} has been re-approved and returned to review.");
+        }
+
+        $this->authorize('reopen', $loaRequest);
+
+        $loaRequest->undoRejection($request->user());
+
+        return redirect()
+            ->route('staff.loa.show', $loaRequest)
+            ->with('status', "Application {$loaRequest->control_number} has been re-approved and returned to review.");
+    }
+
     public function discontinue(Request $request, LoaRequest $loaRequest): RedirectResponse
     {
+        $user = $request->user();
+
+        // If already discontinued, redirect cleanly
+        if ($loaRequest->status === 'discontinued') {
+            return redirect()->route('staff.loa.show', $loaRequest)
+                ->with('status', "LOA {$loaRequest->control_number} marked as discontinued.");
+        }
+
         $this->authorize('discontinue', $loaRequest);
 
         $request->validate([
@@ -198,6 +250,13 @@ class LoaRequestController extends Controller
 
     public function markReturned(Request $request, LoaRequest $loaRequest): RedirectResponse
     {
+        // If already marked returned, redirect cleanly
+        if ($loaRequest->returned_at !== null) {
+            return redirect()
+                ->route('staff.loa.show', $loaRequest)
+                ->with('status', "LOA {$loaRequest->control_number} marked as returned.");
+        }
+
         $this->authorize('markReturned', $loaRequest);
 
         $loaRequest->markReturned($request->user());
@@ -209,6 +268,13 @@ class LoaRequestController extends Controller
 
     public function markDidNotEnroll(Request $request, LoaRequest $loaRequest): RedirectResponse
     {
+        // If already recorded as did not enroll, redirect cleanly
+        if ($loaRequest->did_not_enroll_at !== null) {
+            return redirect()
+                ->route('staff.loa.show', $loaRequest)
+                ->with('status', "LOA {$loaRequest->control_number} recorded as did not enroll for {$loaRequest->didNotEnrollTermLabel()}.");
+        }
+
         $this->authorize('markDidNotEnroll', $loaRequest);
 
         $validated = $request->validate([

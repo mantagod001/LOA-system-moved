@@ -14,6 +14,8 @@ class StudentWhitelist extends Model
         'first_name',
         'middle_name',
         'last_name',
+        'gender',
+        'program',
         'email',
         'contact_number',
     ];
@@ -30,7 +32,31 @@ class StudentWhitelist extends Model
 
     public static function notListedMessage(): string
     {
-        return 'This EVSU email is not on the official student list. Only a listed student can request a leave. Ask the Registrar if your email should be added.';
+        return 'Student record not found in the official student list. Only officially enrolled students can request a leave. Please contact the Student Affairs and Services Office (SASO).';
+    }
+
+    public static function matchStudentRecord(string $studentId, string $firstName, string $lastName): ?self
+    {
+        $record = static::findByStudentId(trim($studentId));
+        if (! $record) {
+            return null;
+        }
+
+        $inputLast = strtolower(trim($lastName));
+        $dbLast = strtolower(trim($record->last_name));
+
+        if ($inputLast !== $dbLast) {
+            return null;
+        }
+
+        $inputFirst = strtolower(trim($firstName));
+        $dbFirst = strtolower(trim($record->first_name));
+
+        if ($inputFirst !== $dbFirst && ! str_contains($dbFirst, $inputFirst) && ! str_contains($inputFirst, $dbFirst)) {
+            return null;
+        }
+
+        return $record;
     }
 
     public static function findByEmail(?string $email): ?self

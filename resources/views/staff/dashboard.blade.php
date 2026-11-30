@@ -11,7 +11,7 @@
             <p class="mt-1 text-xs text-maroon-900/50">In your current scope</p>
         </div>
         <div class="rounded-2xl border border-maroon-900/10 bg-white p-6 shadow-sm">
-            <p class="text-xs font-semibold uppercase tracking-wider text-maroon-900/60">Overdue returns</p>
+            <p class="text-xs font-semibold uppercase tracking-wider text-maroon-900/60">Exceeded leaves</p>
             <p class="mt-2 text-4xl font-bold tracking-tight {{ $stats['overdue'] > 0 ? 'text-red-700' : 'text-maroon-950' }}">{{ $stats['overdue'] }}</p>
             <p class="mt-1 text-xs text-maroon-900/50">Approved leave end date has passed. Not an enrollment check.</p>
         </div>
@@ -44,7 +44,7 @@
                 <option value="approved"     {{ $filterStatus === 'approved'     ? 'selected' : '' }}>Approved</option>
                 <option value="rejected"     {{ $filterStatus === 'rejected'     ? 'selected' : '' }}>Rejected</option>
                 <option value="discontinued" {{ $filterStatus === 'discontinued' ? 'selected' : '' }}>Discontinued</option>
-                <option value="overdue"      {{ $filterStatus === 'overdue'      ? 'selected' : '' }}>Overdue return</option>
+                <option value="overdue"      {{ $filterStatus === 'overdue'      ? 'selected' : '' }}>Exceeded leave</option>
                 <option value="did_not_enroll" {{ $filterStatus === 'did_not_enroll' ? 'selected' : '' }}>Did not enroll</option>
                 <option value="draft"        {{ $filterStatus === 'draft'        ? 'selected' : '' }}>Draft</option>
             </select>
@@ -70,7 +70,7 @@
                     <span class="rounded-full bg-maroon-100 px-3 py-1 text-xs font-semibold text-maroon-800">"{{ $filterSearch }}"</span>
                 @endif
                 @if ($filterStatus)
-                    @php $statusLabels = ['submitted'=>'Under Review','approved'=>'Approved','rejected'=>'Rejected','discontinued'=>'Discontinued','overdue'=>'Overdue return','did_not_enroll'=>'Did not enroll']; @endphp
+                    @php $statusLabels = ['submitted'=>'Under Review','approved'=>'Approved','rejected'=>'Rejected','discontinued'=>'Discontinued','overdue'=>'Exceeded leave','did_not_enroll'=>'Did not enroll']; @endphp
                     <span class="rounded-full bg-maroon-100 px-3 py-1 text-xs font-semibold text-maroon-800">{{ $statusLabels[$filterStatus] ?? ucfirst($filterStatus) }}</span>
                 @endif
             </div>
@@ -81,7 +81,7 @@
         <div class="mb-6 rounded-2xl border border-red-200 bg-red-50/70 p-5 shadow-sm">
             <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                    <p class="text-xs font-semibold uppercase tracking-wider text-red-700">Overdue returns</p>
+                    <p class="text-xs font-semibold uppercase tracking-wider text-red-700">Exceeded leaves</p>
                     <p class="mt-0.5 text-sm text-red-800/80">Expected return date has passed and staff have not marked the student as returned.</p>
                 </div>
                 <a href="{{ route('staff.dashboard', ['status' => 'overdue']) }}" class="text-xs font-semibold text-red-800 underline underline-offset-2">View all</a>
@@ -161,7 +161,7 @@
                                 <div class="flex flex-col gap-1">
                                     <span class="{{ $loa->statusBadgeClasses() }}">{{ $loa->statusLabel() }}</span>
                                     @if ($loa->isOverdue())
-                                        <span class="border border-red-600 text-white bg-red-600 rounded-full px-3 py-1 text-xs font-medium">Overdue return</span>
+                                        <span class="border border-red-600 text-white bg-red-600 rounded-full px-3 py-1 text-xs font-medium">Exceeded leave</span>
                                     @elseif ($loa->didNotEnroll())
                                         <span class="border border-orange-600 text-orange-900 bg-orange-50 rounded-full px-3 py-1 text-xs font-medium">Did not enroll</span>
                                     @elseif ($loa->returned_at)

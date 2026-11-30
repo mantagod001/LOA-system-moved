@@ -7,3 +7,8 @@ Route::get('/students/lookup/{student_id}', [StudentLookupController::class, 'sh
     ->middleware('throttle:student-lookup')
     ->where('student_id', '[0-9\-]+')
     ->name('api.students.lookup');
+
+Route::get('/students/extension-lookup/{student_id}', [StudentLookupController::class, 'extensionLookup'])
+    ->middleware('throttle:student-lookup')
+    ->where('student_id', '[0-9\-]+')
+    ->name('api.students.extension-lookup');

@@ -72,7 +72,7 @@
         @endif
         @if ($loa->isExtension())
             <span class="rounded-full border border-indigo-400 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-800">
-                Extension{{ $loa->parentLoa?->control_number ? ' of '.$loa->parentLoa->control_number : '' }}
+                Extension{{ $loa->parentLoa ? ' of ' : '' }}@if ($loa->parentLoa)<a href="{{ route('staff.loa.show', $loa->parentLoa) }}" class="underline font-bold hover:text-indigo-950">{{ $loa->parentLoa->control_number }}</a>@endif
             </span>
         @endif
         @if ($loa->resubmit_count > 0)
@@ -84,6 +84,24 @@
             <span class="ml-auto text-xs text-maroon-800/50">Submitted {{ $loa->submitted_at->format('M j, Y g:i A') }}</span>
         @endif
     </div>
+
+    @php
+        $activeExtension = $loa->extensions->where('status', '!=', 'draft')->first();
+    @endphp
+    @if ($activeExtension)
+        <div class="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-300 bg-indigo-50/80 p-4 text-indigo-950 shadow-sm">
+            <div class="flex items-center gap-2.5">
+                <span class="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-600 text-white text-sm font-bold">ℹ</span>
+                <div>
+                    <p class="text-sm font-semibold">An extension request has been filed for this leave.</p>
+                    <p class="text-xs text-indigo-800/80">Active Extension: <strong>{{ $activeExtension->control_number }}</strong> ({{ $activeExtension->statusLabel() }}).</p>
+                </div>
+            </div>
+            <a href="{{ route('staff.loa.show', $activeExtension) }}" class="rounded-lg bg-indigo-700 px-3.5 py-1.5 text-xs font-semibold text-white shadow hover:bg-indigo-600">
+                View Extension Application &rarr;
+            </a>
+        </div>
+    @endif
 
     <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
 
@@ -336,8 +354,24 @@
                 @elseif ($loa->status === 'rejected')
                     <div class="mt-4 rounded-lg bg-red-50 border border-red-200 px-3 py-2.5 text-center">
                         <p class="text-sm font-semibold text-red-700">✕ Rejected</p>
-                        <p class="mt-1 text-xs text-red-600">This request has concluded and cannot be approved or discontinued.</p>
+                        <p class="mt-1 text-xs text-red-600">This request is currently marked as rejected.</p>
                     </div>
+                    @can('reopen', $loa)
+                        <div class="mt-3 rounded-xl border border-emerald-300 bg-emerald-50/70 p-3.5 text-left">
+                            <p class="text-xs font-semibold uppercase tracking-wider text-emerald-800">Re-approve Application</p>
+                            <p class="mt-1 text-xs text-emerald-900/80">
+                                If this application was rejected by mistake or is eligible again, click below to re-approve and return it to active review.
+                            </p>
+                            <form method="POST" action="{{ route('staff.loa.reopen', $loa) }}" class="mt-2.5"
+                                  onsubmit="return confirm('Re-approve this application? It will return to Under Review status across all offices.');">
+                                @csrf
+                                <button type="submit"
+                                        class="w-full rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-600">
+                                    ✓ Re-approve Application
+                                </button>
+                            </form>
+                        </div>
+                    @endcan
                 @elseif ($loa->status === 'discontinued')
                     <div class="mt-4 rounded-lg bg-gray-100 border border-gray-300 px-3 py-2.5 text-center">
                         <p class="text-sm font-semibold text-gray-700">⊘ Discontinued</p>
@@ -359,13 +393,51 @@
             @endif
 
             {{-- Action buttons --}}
+            @php
+                $userRoleStage     = $loa->roleStageKey(auth()->user());
+                $missingPriorStage = $userRoleStage ? $loa->missingPriorStageLabel($userRoleStage) : null;
+                $userStageApproved = $userRoleStage && $loa->stageStatus($userRoleStage)?->is(\App\Enums\ApprovalStageStatus::Approved);
+            @endphp
+
+            @if ($loa->status === 'submitted' && $userStageApproved)
+                <div class="rounded-2xl border border-emerald-300 bg-emerald-50/80 p-4 shadow-sm text-left">
+                    <div class="flex items-start gap-2.5">
+                        <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-xs font-bold text-white">✓</span>
+                        <div>
+                            <p class="text-xs font-semibold uppercase tracking-wider text-emerald-800">Your Review Complete</p>
+                            <p class="mt-1 text-sm font-medium text-emerald-950">
+                                You have already approved this stage as <strong>{{ auth()->user()->role->label() }}</strong>.
+                            </p>
+                            <p class="mt-1 text-xs text-emerald-800/80">
+                                This application is currently proceeding through subsequent review stages.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            @elseif ($loa->status === 'submitted' && $userRoleStage && $missingPriorStage)
+                <div class="rounded-2xl border border-amber-300 bg-amber-50/80 p-4 shadow-sm text-left">
+                    <div class="flex items-start gap-2.5">
+                        <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-600 text-xs font-bold text-white">⏳</span>
+                        <div>
+                            <p class="text-xs font-semibold uppercase tracking-wider text-amber-800">Sequential Review in Progress</p>
+                            <p class="mt-1 text-sm font-medium text-amber-950">
+                                <strong>{{ $missingPriorStage }}</strong> must approve this application first before <strong>{{ auth()->user()->role->label() }}</strong> can review or approve it.
+                            </p>
+                            <p class="mt-1.5 text-xs text-amber-800/80">
+                                Action buttons will unlock once earlier stages have completed their review.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            @endif
+
             @canany(['approve', 'reject'], $loa)
                 <div class="rounded-2xl border border-maroon-900/10 bg-white p-4 shadow-sm space-y-2.5">
                     <p class="text-xs text-maroon-900/60">
                         Acting as <strong>{{ auth()->user()->role->label() }}</strong> · <strong>{{ $loa->currentStageLabel() }}</strong>
                     </p>
                     @can('approve', $loa)
-                        <form method="POST" action="{{ route('staff.loa.approve', $loa) }}">
+                        <form method="POST" action="{{ route('staff.loa.approve', $loa) }}" onsubmit="const btn = this.querySelector('button[type=submit]'); if (btn) { btn.disabled = true; btn.textContent = 'Approving...'; btn.classList.add('opacity-75', 'cursor-not-allowed'); }">
                             @csrf
                             <button type="submit"
                                     class="w-full rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-500">
@@ -441,7 +513,7 @@
                     Reject <span id="reject-control-display" class="font-mono"></span>
                 </h3>
             </div>
-            <form id="reject-form" method="POST">
+            <form id="reject-form" method="POST" onsubmit="const btn = this.querySelector('button[type=submit]'); if (btn) { btn.disabled = true; btn.textContent = 'Rejecting...'; btn.classList.add('opacity-75', 'cursor-not-allowed'); }">
                 @csrf
                 <div class="px-6 py-5 space-y-4">
                     <div>
@@ -479,7 +551,7 @@
                     Discontinue <span id="discontinue-control-display" class="font-mono"></span>
                 </h3>
             </div>
-            <form id="discontinue-form" method="POST">
+            <form id="discontinue-form" method="POST" onsubmit="const btn = this.querySelector('button[type=submit]'); if (btn) { btn.disabled = true; btn.textContent = 'Discontinuing...'; btn.classList.add('opacity-75', 'cursor-not-allowed'); }">
                 @csrf
                 <div class="px-6 py-5 space-y-4">
                     <p class="text-sm text-maroon-900/70">
@@ -523,7 +595,7 @@
                     Record <span id="did-not-enroll-control-display" class="font-mono"></span>
                 </h3>
             </div>
-            <form id="did-not-enroll-form" method="POST">
+            <form id="did-not-enroll-form" method="POST" onsubmit="const btn = this.querySelector('button[type=submit]'); if (btn) { btn.disabled = true; btn.textContent = 'Recording...'; btn.classList.add('opacity-75', 'cursor-not-allowed'); }">
                 @csrf
                 <div class="px-6 py-5 space-y-4">
                     <p class="text-sm text-maroon-900/70">
@@ -580,6 +652,12 @@ document.addEventListener('DOMContentLoaded', () => {
         controlLabel.textContent = control;
         form.action = action;
         reasonField.value = '';
+        const submitBtn = form.querySelector('button[type=submit]');
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Confirm Rejection';
+            submitBtn.classList.remove('opacity-75', 'cursor-not-allowed');
+        }
         modal.classList.remove('hidden');
         modal.classList.add('flex');
         reasonField.focus();
@@ -607,6 +685,12 @@ document.addEventListener('DOMContentLoaded', () => {
         dControlLabel.textContent = control;
         dForm.action = action;
         dReasonField.value = '';
+        const submitBtn = dForm.querySelector('button[type=submit]');
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Confirm Discontinuation';
+            submitBtn.classList.remove('opacity-75', 'cursor-not-allowed');
+        }
         dModal.classList.remove('hidden');
         dModal.classList.add('flex');
         dReasonField.focus();
@@ -631,6 +715,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const eOpen = (control, action) => {
         if (eControlLabel) eControlLabel.textContent = control;
         if (eForm) eForm.action = action;
+        const submitBtn = eForm?.querySelector('button[type=submit]');
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Confirm did not enroll';
+            submitBtn.classList.remove('opacity-75', 'cursor-not-allowed');
+        }
         eModal?.classList.remove('hidden');
         eModal?.classList.add('flex');
     };

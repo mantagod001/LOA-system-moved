@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\ApprovalStageStatus;
 use App\Enums\UserRole;
 use App\Models\LoaRequest;
 use App\Models\User;
@@ -14,7 +15,7 @@ class LoaRequestPolicy
         // Administrator gets full bypass for all abilities EXCEPT approve/reject/discontinue —
         // they are not part of the approval workflow and cannot act outside valid LOA statuses.
         if ($user->role->is(UserRole::Administrator)
-            && ! in_array($ability, ['approve', 'reject', 'discontinue', 'markReturned', 'markDidNotEnroll'], true)) {
+            && ! in_array($ability, ['approve', 'reject', 'discontinue', 'markReturned', 'markDidNotEnroll', 'reopen'], true)) {
             return true;
         }
 
@@ -66,14 +67,91 @@ class LoaRequestPolicy
         return false;
     }
 
-    public function approve(User $user, LoaRequest $loaRequest): bool
+    public function approve(User $user, LoaRequest $loaRequest): Response
     {
-        return $loaRequest->canBeApprovedBy($user);
+        if ($loaRequest->status === 'approved') {
+            return Response::deny('This LOA application has already been fully approved.');
+        }
+
+        if ($loaRequest->status !== 'submitted') {
+            return Response::deny("This application is currently in '{$loaRequest->status}' status and cannot be approved.");
+        }
+
+        $stageKey = $loaRequest->roleStageKey($user);
+        if ($stageKey === null) {
+            return Response::deny('Your account role does not have approval permissions.');
+        }
+
+        if ($user->role->is(UserRole::DepartmentHead)) {
+            if (! $user->department_id || (int) $user->department_id !== (int) $loaRequest->department_id) {
+                return Response::deny('Department Heads can only approve LOA requests from their own department.');
+            }
+        }
+
+        $currentStatus = $loaRequest->stageStatus($stageKey);
+        if ($currentStatus?->is(ApprovalStageStatus::Approved)) {
+            return Response::deny("You have already approved this stage for {$loaRequest->control_number}.");
+        }
+
+        $missingStage = $loaRequest->missingPriorStageLabel($stageKey);
+        if ($missingStage !== null) {
+            $currentRole = LoaRequest::stageLabel($stageKey);
+            return Response::deny("{$missingStage} must approve this application first before {$currentRole} can review or approve it.");
+        }
+
+        if (! $loaRequest->canBeApprovedBy($user)) {
+            return Response::deny('Prior approval stages must be completed before this stage can be approved.');
+        }
+
+        return Response::allow();
     }
 
-    public function reject(User $user, LoaRequest $loaRequest): bool
+    public function reject(User $user, LoaRequest $loaRequest): Response
     {
-        return $loaRequest->canBeRejectedBy($user);
+        if ($loaRequest->status === 'rejected') {
+            return Response::deny('This LOA application has already been rejected.');
+        }
+
+        if ($loaRequest->status === 'approved') {
+            return Response::deny('This LOA application has already been approved and cannot be rejected.');
+        }
+
+        if ($loaRequest->status !== 'submitted') {
+            return Response::deny("This application is currently in '{$loaRequest->status}' status and cannot be rejected.");
+        }
+
+        $stageKey = $loaRequest->roleStageKey($user);
+        if ($stageKey === null) {
+            return Response::deny('Your account role does not have rejection permissions.');
+        }
+
+        if ($user->role->is(UserRole::DepartmentHead)) {
+            if (! $user->department_id || (int) $user->department_id !== (int) $loaRequest->department_id) {
+                return Response::deny('Department Heads can only reject LOA requests from their own department.');
+            }
+        }
+
+        $currentStatus = $loaRequest->stageStatus($stageKey);
+        if ($currentStatus?->is(ApprovalStageStatus::Approved)) {
+            return Response::deny('You have already approved this stage and cannot reject it.');
+        }
+
+        $missingStage = $loaRequest->missingPriorStageLabel($stageKey);
+        if ($missingStage !== null) {
+            $currentRole = LoaRequest::stageLabel($stageKey);
+            return Response::deny("{$missingStage} must approve this application first before {$currentRole} can review or act on it.");
+        }
+
+        if (! $loaRequest->canBeRejectedBy($user)) {
+            return Response::deny('Prior approval stages must be completed before you can act on this application.');
+        }
+
+        return Response::allow();
+    }
+
+    public function reopen(User $user, LoaRequest $loaRequest): bool
+    {
+        return $loaRequest->canBeReopenedBy($user);
     }
 
     public function discontinue(User $user, LoaRequest $loaRequest): Response

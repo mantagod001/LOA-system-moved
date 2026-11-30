@@ -76,11 +76,11 @@
                     <span aria-hidden="true" class="text-base leading-none">📊</span>
                     <span>Reports &amp; Analytics</span>
                 </a>
-                @if ($user?->role->is(\App\Enums\UserRole::Registrar))
+                @if ($user?->role->is(\App\Enums\UserRole::SasoOfficer))
                 <a href="{{ route('staff.students.index') }}"
                    class="flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition {{ str_starts_with($activeRoute, 'staff.students') ? 'bg-maroon-800/80 text-cream-50' : 'text-cream-100/85 hover:bg-white/10 hover:text-cream-50' }}">
                     <span aria-hidden="true" class="text-base leading-none">☰</span>
-                    <span>Student list</span>
+                    <span>Student Directory</span>
                 </a>
                 @endif
                 @endunless
@@ -137,8 +137,8 @@
             <a href="{{ route('staff.dashboard') }}" class="rounded-md px-3 py-2 hover:bg-white/10">▣ Dashboard</a>
             <a href="{{ route('staff.pipeline') }}" class="rounded-md px-3 py-2 hover:bg-white/10">⇌ Approval Pipeline</a>
             <a href="{{ route('staff.reports') }}" class="rounded-md px-3 py-2 hover:bg-white/10">📊 Reports &amp; Analytics</a>
-            @if ($user?->role->is(\App\Enums\UserRole::Registrar))
-            <a href="{{ route('staff.students.index') }}" class="rounded-md px-3 py-2 hover:bg-white/10">☰ Student list</a>
+            @if ($user?->role->is(\App\Enums\UserRole::SasoOfficer))
+            <a href="{{ route('staff.students.index') }}" class="rounded-md px-3 py-2 hover:bg-white/10">☰ Student Directory</a>
             @endif
             @endunless
             <a href="{{ route('staff.profile') }}" class="rounded-md px-3 py-2 hover:bg-white/10">👤 User Profile</a>
@@ -164,6 +164,14 @@
         @if (session('status'))
             <div class="mx-auto w-full max-w-7xl px-4 pt-4 sm:px-6 lg:px-8">
                 <div class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{{ session('status') }}</div>
+            </div>
+        @endif
+        @if (session('error'))
+            <div class="mx-auto w-full max-w-7xl px-4 pt-4 sm:px-6 lg:px-8">
+                <div class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800 flex items-center gap-2">
+                    <span class="font-bold">✕</span>
+                    <span>{{ session('error') }}</span>
+                </div>
             </div>
         @endif
         @if ($errors->any())

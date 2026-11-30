@@ -19,28 +19,28 @@ class StudentWhitelistTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_registrar_can_upload_csv_and_update_without_duplicates(): void
+    public function test_saso_can_upload_csv_and_update_without_duplicates(): void
     {
         $this->seed();
-        $registrar = User::factory()->create([
-            'role' => UserRole::Registrar,
+        $saso = User::factory()->create([
+            'role' => UserRole::SasoOfficer,
             'department_id' => null,
         ]);
 
-        $this->actingAs($registrar)
+        $this->actingAs($saso)
             ->get(route('staff.students.index'))
             ->assertOk()
-            ->assertSeeText('Official student list');
+            ->assertSeeText('Official Student Directory');
 
         $csv = implode("\n", [
-            'student_id,first_name,middle_name,last_name,email,contact_number',
-            '2021-0001,Juan,Dela,Cruz,juan@evsu.edu.ph,09171234567',
-            '2021-0002,Maria,Perez,Santos,,',
+            'student_id,first_name,middle_name,last_name,gender,program,email',
+            '2021-0001,Juan,Dela,Cruz,male,BSIT,juan@evsu.edu.ph',
+            '2021-0002,Maria,Perez,Santos,female,BEED,,',
             '',
             '2021-0003,,',
         ]);
 
-        $this->actingAs($registrar)
+        $this->actingAs($saso)
             ->post(route('staff.students.store'), [
                 'csv' => $this->csvFile($csv),
             ])
@@ -49,20 +49,22 @@ class StudentWhitelistTest extends TestCase
 
         $this->assertDatabaseCount('student_whitelist', 2);
         $this->assertDatabaseHas('student_whitelist', [
-            'student_id' => '2021-0001',
-            'first_name' => 'Juan',
+            'student_id'  => '2021-0001',
+            'first_name'  => 'Juan',
             'middle_name' => 'Dela',
-            'last_name' => 'Cruz',
-            'email' => 'juan@evsu.edu.ph',
+            'last_name'   => 'Cruz',
+            'gender'      => 'male',
+            'program'     => 'BSIT',
+            'email'       => 'juan@evsu.edu.ph',
         ]);
 
         $update = implode("\n", [
-            'id,fname,mname,lname,email,phone',
-            '20210001,Juan,Dela,Cruz,,09170000000',
-            '2021-0002,Maria,Perez,Santos,,',
+            'id,fname,mname,lname,gender,program',
+            '20210001,Juan,Dela,Cruz,male,BSIT',
+            '2021-0002,Maria,Perez,Santos,female,BEED',
         ]);
 
-        $this->actingAs($registrar)
+        $this->actingAs($saso)
             ->post(route('staff.students.store'), [
                 'csv' => $this->csvFile($update, 'round2.csv'),
             ])
@@ -71,18 +73,133 @@ class StudentWhitelistTest extends TestCase
         $this->assertDatabaseCount('student_whitelist', 2);
         $juan = StudentWhitelist::query()->where('student_id', '2021-0001')->first();
         $this->assertSame('juan@evsu.edu.ph', $juan->email);
-        $this->assertSame('09170000000', $juan->contact_number);
+        $this->assertSame('BSIT', $juan->program);
     }
 
-    public function test_registrar_can_upload_xlsx(): void
+    public function test_saso_can_upload_csv_with_unspaced_headers_and_banner_rows(): void
     {
         $this->seed();
-        $registrar = User::factory()->create([
-            'role' => UserRole::Registrar,
+        $saso = User::factory()->create(['role' => UserRole::SasoOfficer]);
+
+        $csv = implode("\n", [
+            'EASTERN VISAYAS STATE UNIVERSITY - ORMOC CAMPUS',
+            'Official Student Master List 2026',
+            '',
+            'STUDENTID,LASTNAME,FIRSTNAME,MIDDLENAME,GENDER,PROGRAM',
+            '2024-8888,Dela Cruz,Maria,Santos,Female,BSIT',
+        ]);
+
+        $this->actingAs($saso)
+            ->post(route('staff.students.store'), [
+                'csv' => $this->csvFile($csv, 'banner_and_unspaced.csv'),
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('status');
+
+        $this->assertDatabaseHas('student_whitelist', [
+            'student_id' => '2024-8888',
+            'last_name'  => 'Dela Cruz',
+            'first_name' => 'Maria',
+            'gender'     => 'Female',
+            'program'    => 'BSIT',
+        ]);
+    }
+
+    public function test_saso_can_add_student_manually(): void
+    {
+        $this->seed();
+        $saso = User::factory()->create([
+            'role' => UserRole::SasoOfficer,
             'department_id' => null,
         ]);
 
-        $this->actingAs($registrar)
+        $this->actingAs($saso)
+            ->post(route('staff.students.manual'), [
+                'student_id'  => '2023-11223',
+                'first_name'  => 'Pedro',
+                'middle_name' => 'Alvarez',
+                'last_name'   => 'Gomez',
+                'gender'      => 'male',
+                'program'     => 'BSIT',
+                'email'       => 'pedro.gomez@gmail.com',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('status');
+
+        $this->assertDatabaseHas('student_whitelist', [
+            'student_id' => '2023-11223',
+            'first_name' => 'Pedro',
+            'last_name'  => 'Gomez',
+            'gender'     => 'male',
+            'program'    => 'BSIT',
+        ]);
+    }
+
+    public function test_saso_manual_entry_normalizes_student_id_and_prevents_duplicates(): void
+    {
+        $this->seed();
+        $saso = User::factory()->create([
+            'role' => UserRole::SasoOfficer,
+            'department_id' => null,
+        ]);
+
+        // Add with dashes
+        $this->actingAs($saso)->post(route('staff.students.manual'), [
+            'student_id'  => '2023-99881',
+            'first_name'  => 'Carlos',
+            'last_name'   => 'Mendoza',
+            'program'     => 'BSIT',
+        ])->assertRedirect();
+
+        $this->assertEquals(1, StudentWhitelist::where('student_id', '2023-99881')->count());
+
+        // Add same student with unhyphenated ID: updates in place, does not create duplicate
+        $this->actingAs($saso)->post(route('staff.students.manual'), [
+            'student_id'  => '202399881',
+            'first_name'  => 'Carlos Updated',
+            'last_name'   => 'Mendoza',
+            'program'     => 'BSIT',
+        ])->assertRedirect();
+
+        $this->assertEquals(1, StudentWhitelist::where('student_id', '2023-99881')->count());
+        $this->assertEquals(0, StudentWhitelist::where('student_id', '202399881')->count());
+        $this->assertEquals('Carlos Updated', StudentWhitelist::where('student_id', '2023-99881')->value('first_name'));
+    }
+
+    public function test_student_otp_verification_auto_updates_empty_whitelist_email(): void
+    {
+        $this->seed();
+
+        $student = StudentWhitelist::create([
+            'student_id' => '2024-5555',
+            'first_name' => 'Carla',
+            'last_name'  => 'Mendoza',
+            'email'      => null,
+        ]);
+
+        [$tokenRecord, $plainToken, $plainOtp] = LoaAccessToken::issueForEmail('carla.mendoza@gmail.com', [
+            'student_id'  => '2024-5555',
+            'first_name'  => 'Carla',
+            'last_name'   => 'Mendoza',
+        ]);
+
+        $this->post(route('student.identity.verify.store', ['token' => $plainToken]), [
+            'otp' => $plainOtp,
+        ])->assertRedirect();
+
+        $student->refresh();
+        $this->assertSame('carla.mendoza@gmail.com', $student->email);
+    }
+
+    public function test_saso_can_upload_xlsx(): void
+    {
+        $this->seed();
+        $saso = User::factory()->create([
+            'role' => UserRole::SasoOfficer,
+            'department_id' => null,
+        ]);
+
+        $this->actingAs($saso)
             ->post(route('staff.students.store'), [
                 'csv' => $this->xlsxFile(),
             ])
@@ -90,37 +207,40 @@ class StudentWhitelistTest extends TestCase
             ->assertSessionHas('status');
 
         $this->assertDatabaseHas('student_whitelist', [
-            'student_id' => '2021-0001',
-            'first_name' => 'Juan',
+            'student_id'  => '2021-0001',
+            'first_name'  => 'Juan',
             'middle_name' => 'Dela',
-            'last_name' => 'Cruz',
-            'email' => 'juan@evsu.edu.ph',
+            'last_name'   => 'Cruz',
+            'email'       => 'juan@evsu.edu.ph',
         ]);
     }
 
-    public function test_department_head_and_admin_cannot_open_student_list(): void
+    public function test_registrar_and_department_head_cannot_manage_student_list(): void
     {
         $this->seed();
         $dcs = Department::query()->where('code', 'DCS')->firstOrFail();
+
+        $registrar = User::factory()->create([
+            'role' => UserRole::Registrar,
+            'department_id' => null,
+        ]);
+        $this->actingAs($registrar)->get(route('staff.students.index'))->assertForbidden();
 
         $dh = User::factory()->create([
             'role' => UserRole::DepartmentHead,
             'department_id' => $dcs->id,
         ]);
         $this->actingAs($dh)->get(route('staff.students.index'))->assertForbidden();
-
-        $admin = User::factory()->create(['role' => UserRole::Administrator]);
-        $this->actingAs($admin)->get(route('staff.students.index'))->assertForbidden();
     }
 
     public function test_lookup_returns_student_or_not_found(): void
     {
         $this->seed();
         StudentWhitelist::query()->create([
-            'student_id' => '2021-0001',
-            'first_name' => 'Juan',
+            'student_id'  => '2021-0001',
+            'first_name'  => 'Juan',
             'middle_name' => 'Dela',
-            'last_name' => 'Cruz',
+            'last_name'   => 'Cruz',
         ]);
 
         $this->getJson('/api/students/lookup/2021-0001')
@@ -136,7 +256,7 @@ class StudentWhitelistTest extends TestCase
             ->assertJson(['found' => false]);
     }
 
-    public function test_form_prefills_id_and_name_from_csv_email_and_keeps_old_submit_process(): void
+    public function test_form_prefills_id_and_name_from_whitelist(): void
     {
         Mail::fake();
         Storage::fake('local');
@@ -146,14 +266,15 @@ class StudentWhitelistTest extends TestCase
         $program = Program::query()->where('code', 'BSIT')->firstOrFail();
 
         StudentWhitelist::query()->create([
-            'student_id' => '2021-0001',
-            'first_name' => 'Juan',
+            'student_id'  => '2021-0001',
+            'first_name'  => 'Juan',
             'middle_name' => 'Dela',
-            'last_name' => 'Cruz',
-            'email' => 'juan@evsu.edu.ph',
+            'last_name'   => 'Cruz',
+            'program'     => 'BSIT',
+            'email'       => 'juan@evsu.edu.ph',
         ]);
 
-        $token = $this->issueFormToken('juan@evsu.edu.ph');
+        $token = $this->issueFormToken('juan@gmail.com', '2021-0001');
         $this->get(route('student.form.show', $token))
             ->assertOk()
             ->assertSee('2021-0001')
@@ -164,99 +285,79 @@ class StudentWhitelistTest extends TestCase
         $this->post(route('student.form.store', $token), $this->formPayload($department->id, $program->id, [
             'student_id' => '2021-0001',
             'first_name' => 'Wrong',
-            'last_name' => 'Name',
+            'last_name'  => 'Name',
         ]))->assertRedirect(route('student.form.submitted', $token));
 
         $this->assertDatabaseHas('loa_requests', [
-            'email' => 'juan@evsu.edu.ph',
+            'email'      => 'juan@gmail.com',
             'student_id' => '2021-0001',
             'first_name' => 'Juan',
-            'last_name' => 'Cruz',
-            'status' => 'submitted',
+            'last_name'  => 'Cruz',
+            'status'     => 'submitted',
         ]);
 
-        $token2 = $this->issueFormToken('ana@evsu.edu.ph');
+        $token2 = $this->issueFormToken('ana@gmail.com', '2021-8888');
         $this->get(route('student.form.show', $token2))
             ->assertRedirect(route('student.identity'))
-            ->assertSessionHasErrors('email');
+            ->assertSessionHasErrors('student_id');
 
         $this->post(route('student.form.store', $token2), $this->formPayload($department->id, $program->id, [
             'student_id' => '2021-8888',
             'first_name' => 'Ana',
-            'last_name' => 'Reyes',
+            'last_name'  => 'Reyes',
         ]))->assertRedirect(route('student.identity'));
 
         $this->assertDatabaseMissing('loa_requests', [
-            'email' => 'ana@evsu.edu.ph',
+            'student_id' => '2021-8888',
         ]);
     }
 
-    public function test_unlisted_evsu_email_does_not_receive_a_code(): void
+    public function test_unlisted_student_record_does_not_proceed_to_email_step(): void
     {
         Mail::fake();
         $this->seed();
 
         $this->post(route('student.identity.store'), [
-            'email' => 'missing@evsu.edu.ph',
-        ])->assertSessionHasErrors('email');
+            'student_id' => '2021-9999',
+            'first_name' => 'Missing',
+            'last_name'  => 'Student',
+        ])->assertSessionHasErrors('student_id');
 
         Mail::assertNothingSent();
     }
 
-    public function test_form_rejects_an_email_that_is_not_on_the_list(): void
-    {
-        Mail::fake();
-        Storage::fake('local');
-        $this->seed();
-
-        $department = Department::query()->where('code', 'DCS')->firstOrFail();
-        $program = Program::query()->where('code', 'BSIT')->firstOrFail();
-        $token = $this->issueFormToken();
-        $this->get(route('student.form.show', $token))
-            ->assertRedirect(route('student.identity'))
-            ->assertSessionHasErrors('email');
-
-        $this->post(route('student.form.store', $token), $this->formPayload($department->id, $program->id))
-            ->assertRedirect(route('student.identity'));
-
-        $this->assertDatabaseMissing('loa_requests', [
-            'student_id' => '2021-0001',
-            'first_name' => 'Juan',
-        ]);
-    }
-
-    public function test_registrar_can_filter_export_preview_and_delete_a_row(): void
+    public function test_saso_can_filter_export_preview_and_delete_a_row(): void
     {
         $this->seed();
         Storage::fake('local');
 
-        $registrar = User::factory()->create([
-            'role' => UserRole::Registrar,
+        $saso = User::factory()->create([
+            'role' => UserRole::SasoOfficer,
             'department_id' => null,
         ]);
 
         StudentWhitelist::query()->create([
-            'student_id' => '2021-0001',
-            'first_name' => 'Juan',
+            'student_id'  => '2021-0001',
+            'first_name'  => 'Juan',
             'middle_name' => 'Dela',
-            'last_name' => 'Cruz',
-            'email' => 'juan@evsu.edu.ph',
+            'last_name'   => 'Cruz',
+            'email'       => 'juan@evsu.edu.ph',
         ]);
         StudentWhitelist::query()->create([
-            'student_id' => '2021-0002',
-            'first_name' => 'Maria',
+            'student_id'  => '2021-0002',
+            'first_name'  => 'Maria',
             'middle_name' => 'Perez',
-            'last_name' => 'Santos',
-            'email' => null,
+            'last_name'   => 'Santos',
+            'email'       => null,
         ]);
 
-        $this->actingAs($registrar)
+        $this->actingAs($saso)
             ->get(route('staff.students.index', ['q' => 'Maria']))
             ->assertOk()
             ->assertSee('2021-0002')
             ->assertDontSee('juan@evsu.edu.ph');
 
-        $export = $this->actingAs($registrar)
+        $export = $this->actingAs($saso)
             ->get(route('staff.students.export', ['q' => 'Juan']));
         $export->assertOk();
         $this->assertStringContainsString('juan@evsu.edu.ph', $export->streamedContent());
@@ -267,11 +368,11 @@ class StudentWhitelistTest extends TestCase
             '2021-0003,Ana,Reyes,Lopez,ana@evsu.edu.ph',
         ]);
 
-        $this->actingAs($registrar)
+        $this->actingAs($saso)
             ->post(route('staff.students.preview'), ['csv' => $this->csvFile($csv)])
             ->assertRedirect(route('staff.students.preview.show'));
 
-        $this->actingAs($registrar)
+        $this->actingAs($saso)
             ->get(route('staff.students.preview.show'))
             ->assertOk()
             ->assertSee('Will add this student')
@@ -279,18 +380,18 @@ class StudentWhitelistTest extends TestCase
 
         $token = session('student_list_preview')['token'];
 
-        $this->actingAs($registrar)
+        $this->actingAs($saso)
             ->post(route('staff.students.store'), ['preview_token' => $token])
             ->assertRedirect(route('staff.students.index'))
             ->assertSessionHas('status');
 
         $this->assertDatabaseHas('student_whitelist', [
             'student_id' => '2021-0003',
-            'email' => 'ana@evsu.edu.ph',
+            'email'      => 'ana@evsu.edu.ph',
         ]);
 
         $juan = StudentWhitelist::query()->where('student_id', '2021-0001')->firstOrFail();
-        $this->actingAs($registrar)
+        $this->actingAs($saso)
             ->delete(route('staff.students.destroy', $juan))
             ->assertRedirect();
         $this->assertDatabaseMissing('student_whitelist', ['student_id' => '2021-0001']);
@@ -342,12 +443,12 @@ class StudentWhitelistTest extends TestCase
         return new UploadedFile($path, 'students.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', null, true);
     }
 
-    private function issueFormToken(string $email = 'juan@evsu.edu.ph'): string
+    private function issueFormToken(string $email = 'juan@evsu.edu.ph', string $studentId = '2021-0001'): string
     {
         [$record, $plain] = LoaAccessToken::issueForEmail($email, [
-            'student_id' => '',
-            'first_name' => '',
-            'last_name' => '',
+            'student_id'  => $studentId,
+            'first_name'  => 'Juan',
+            'last_name'   => 'Cruz',
         ]);
         $record->update(['otp_verified' => true]);
 
@@ -358,25 +459,25 @@ class StudentWhitelistTest extends TestCase
     private function formPayload(int $departmentId, int $programId, array $overrides = []): array
     {
         return array_merge([
-            'student_id' => '2021-0001',
-            'first_name' => 'Juan',
-            'middle_name' => 'Dela',
-            'last_name' => 'Cruz',
-            'department_id' => $departmentId,
-            'program_id' => $programId,
-            'year_level' => 'BSIT-1st',
-            'academic_year' => '2026-2027',
-            'semester' => 'first',
-            'start_date' => '2026-10-01',
-            'return_date' => '2027-03-01',
-            'reason' => 'Medical treatment requiring extended recovery.',
-            'parent_first_name' => 'Maria',
-            'parent_middle_name' => '',
-            'parent_last_name' => 'Dela Cruz',
+            'student_id'          => '2021-0001',
+            'first_name'          => 'Juan',
+            'middle_name'         => 'Dela',
+            'last_name'           => 'Cruz',
+            'department_id'       => $departmentId,
+            'program_id'          => $programId,
+            'year_level'          => 'BSIT-1st',
+            'academic_year'       => '2026-2027',
+            'semester'            => 'first',
+            'start_date'          => '2026-10-01',
+            'return_date'         => '2027-03-01',
+            'reason'              => 'Medical treatment requiring extended recovery.',
+            'parent_first_name'   => 'Maria',
+            'parent_middle_name'  => '',
+            'parent_last_name'    => 'Dela Cruz',
             'parent_relationship' => 'mother',
-            'parent_phone' => '917-123-4567',
+            'parent_phone'        => '917-123-4567',
             'attachment_categories' => ['medical', 'valid_id'],
-            'attachments' => [
+            'attachments'         => [
                 UploadedFile::fake()->create('medical.pdf', 120, 'application/pdf'),
                 UploadedFile::fake()->image('id.jpg'),
             ],

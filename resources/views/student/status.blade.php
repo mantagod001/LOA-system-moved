@@ -77,7 +77,7 @@
                         @endif
                     </div>
                     @if ($loa->isOverdue())
-                        <span class="rounded-full border border-red-600 bg-red-600 px-3 py-1 text-sm font-semibold text-white">Overdue return</span>
+                        <span class="rounded-full border border-red-600 bg-red-600 px-3 py-1 text-sm font-semibold text-white">Exceeded leave</span>
                     @elseif ($loa->didNotEnroll())
                         <span class="rounded-full border border-orange-500 bg-orange-50 px-3 py-1 text-sm font-semibold text-orange-900">Did not enroll</span>
                     @elseif ($loa->returned_at)
@@ -182,7 +182,7 @@
 
                 @if ($loa->isOverdue())
                     <div class="mt-4 rounded-lg bg-red-50 border border-red-200 px-4 py-3">
-                        <p class="text-sm font-semibold text-red-800">Expected return date has passed</p>
+                        <p class="text-sm font-semibold text-red-800">Exceeded leave: Expected return date has passed</p>
                         <p class="text-xs text-red-800/80 mt-1">
                             You were expected back on {{ $loa->return_date?->format('F j, Y') }}
                             ({{ $loa->expectedReturnTermLabel() }}).

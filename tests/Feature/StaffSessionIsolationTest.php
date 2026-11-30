@@ -74,4 +74,20 @@ class StaffSessionIsolationTest extends TestCase
         $this->assertStringContainsString('no-store', (string) $dashboard->headers->get('Cache-Control'));
         $this->assertStringContainsString('private', (string) $dashboard->headers->get('Cache-Control'));
     }
+
+    public function test_authenticated_staff_token_mismatch_redirects_back_with_friendly_message(): void
+    {
+        $user = User::factory()->create(['role' => UserRole::CampusDirector]);
+
+        \Illuminate\Support\Facades\Route::middleware('web')->post('/test-csrf-mismatch', function () {
+            throw new \Illuminate\Session\TokenMismatchException();
+        });
+
+        $response = $this->actingAs($user)
+            ->from(route('staff.dashboard'))
+            ->post('/test-csrf-mismatch', [], ['Accept' => 'text/html']);
+
+        $response->assertRedirect(route('staff.dashboard'));
+        $response->assertSessionHas('error');
+    }
 }

@@ -4,65 +4,95 @@
 @section('title', $isExtension ? 'Extend leave' : 'Request LOA')
 
 @section('content')
-<x-page-shell eyebrow="Student · no account needed" title="{{ $isExtension ? 'Extend an approved leave' : 'Request Leave of Absence' }}">
+<x-page-shell eyebrow="{{ $isExtension ? 'Student · no account needed' : 'Step 1 of 2 · Student lookup' }}" title="{{ $isExtension ? 'Extend an approved leave' : 'Request Leave of Absence' }}">
     <x-slot:lead>
         @if ($isExtension)
-            Enter the student number and EVSU email from your approved leave. Both must match. After you open the email link, the extension form is filled from that leave. The President reviews extensions first, then Department Head, SASO, and Campus Director.
+            Enter the student number and email address from your approved leave. Both must match. After email verification, the extension form is pre-filled from that leave.
         @else
-            Enter the EVSU email on the Registrar's student list. A code is sent only when that email matches a listed student.
+            Enter your Student ID number, First name, and Last name as officially enrolled. We will verify your record against the SASO student directory before sending your verification code.
         @endif
     </x-slot:lead>
 
     @if ($errors->has('token'))
         <div class="mb-4 rounded-lg border border-maroon-600/20 bg-maroon-600/10 px-4 py-3 text-sm text-maroon-800">
             <p>{{ $errors->first('token') }}</p>
-            <p class="mt-2 font-semibold">What to do next: send a new verification code below.</p>
+            <p class="mt-2 font-semibold">What to do next: start your request below.</p>
         </div>
     @endif
 
     <form method="POST" action="{{ route($isExtension ? 'student.extend.store' : 'student.identity.store') }}" class="space-y-5 rounded-2xl border border-maroon-900/10 bg-white p-6 sm:p-8">
         @csrf
 
-        @if ($isExtension)
-            <div>
-                <label for="student_id" class="block text-sm font-medium text-maroon-900">Student number</label>
-                <input id="student_id" name="student_id" required
-                       value="{{ old('student_id') }}"
-                       inputmode="numeric"
-                       autofocus
-                       placeholder="e.g. 2021-12345"
-                       data-student-id-input
-                       class="mt-1 w-full rounded-xl border border-maroon-900/15 bg-cream-50 px-3 py-3 text-base outline-none ring-maroon-700 focus:ring-2 @error('student_id') border-red-400 bg-red-50 @enderror">
-                @error('student_id')
-                    <p class="mt-1 text-sm text-maroon-600">{{ $message }}</p>
-                @enderror
-            </div>
-        @endif
-
         <div>
-            <label for="email" class="block text-sm font-medium text-maroon-900">EVSU email address</label>
-            <input id="email" name="email" type="email"
-                   value="{{ old('email') }}"
-                   @if (! $isExtension) autofocus @endif
-                   required autocomplete="email"
-                   placeholder="name@evsu.edu.ph"
-                   class="mt-1 w-full rounded-xl border border-maroon-900/15 bg-cream-50 px-3 py-3 text-base outline-none ring-maroon-700 focus:ring-2 @error('email') border-red-400 bg-red-50 @enderror">
-            <p class="mt-1.5 text-xs text-maroon-800/60">
-                @if ($isExtension)
-                    Only <strong>@evsu.edu.ph</strong> addresses are accepted. The email must match the approved leave.
-                @else
-                    Only an <strong>@evsu.edu.ph</strong> address on the Registrar's student list is accepted. Gmail, Yahoo, and emails that are not on the list are rejected.
-                @endif
-            </p>
-            @error('email')
+            <label for="student_id" class="block text-sm font-medium text-maroon-900">Student number</label>
+            <input id="student_id" name="student_id" required
+                   value="{{ old('student_id') }}"
+                   inputmode="numeric"
+                   autofocus
+                   placeholder="e.g. 2021-12345"
+                   data-student-id-input
+                   class="mt-1 w-full rounded-xl border border-maroon-900/15 bg-cream-50 px-3 py-3 text-base outline-none ring-maroon-700 focus:ring-2 @error('student_id') border-red-400 bg-red-50 @enderror">
+            @error('student_id')
                 <p class="mt-1 text-sm text-maroon-600">{{ $message }}</p>
             @enderror
         </div>
 
-        <button type="submit"
-                class="w-full rounded-xl bg-maroon-800 px-4 py-3.5 text-base font-semibold text-cream-50 hover:bg-maroon-700">
-            Send verification code
-        </button>
+        @if ($isExtension)
+            <div>
+                <label for="email" class="block text-sm font-medium text-maroon-900">Verified leave email</label>
+                <input id="email" name="email" type="email"
+                       value="{{ old('email') }}"
+                       readonly
+                       autocomplete="email"
+                       placeholder="Enter your Student number above to auto-fill"
+                       class="mt-1 w-full rounded-xl border border-maroon-900/15 bg-maroon-50/70 px-3 py-3 text-base text-maroon-950 font-medium cursor-not-allowed outline-none @error('email') border-red-400 bg-red-50 @enderror">
+                <p id="extension-email-note" class="mt-1.5 text-xs text-maroon-800/70">
+                    Automatically retrieved and locked to your approved LOA record. Cannot be changed.
+                </p>
+                @error('email')
+                    <p class="mt-1 text-sm text-maroon-600">{{ $message }}</p>
+                @enderror
+            </div>
+
+            <button type="submit"
+                    class="w-full rounded-xl bg-maroon-800 px-4 py-3.5 text-base font-semibold text-cream-50 hover:bg-maroon-700">
+                Send verification code
+            </button>
+        @else
+            <div class="grid gap-4 sm:grid-cols-2">
+                <div>
+                    <label for="first_name" class="block text-sm font-medium text-maroon-900">First / Given name</label>
+                    <input id="first_name" name="first_name" type="text"
+                           value="{{ old('first_name') }}"
+                           required
+                           placeholder="e.g. Juan"
+                           class="mt-1 w-full rounded-xl border border-maroon-900/15 bg-cream-50 px-3 py-3 text-base outline-none ring-maroon-700 focus:ring-2 @error('first_name') border-red-400 bg-red-50 @enderror">
+                    @error('first_name')
+                        <p class="mt-1 text-sm text-maroon-600">{{ $message }}</p>
+                    @enderror
+                </div>
+                <div>
+                    <label for="last_name" class="block text-sm font-medium text-maroon-900">Last name</label>
+                    <input id="last_name" name="last_name" type="text"
+                           value="{{ old('last_name') }}"
+                           required
+                           placeholder="e.g. Dela Cruz"
+                           class="mt-1 w-full rounded-xl border border-maroon-900/15 bg-cream-50 px-3 py-3 text-base outline-none ring-maroon-700 focus:ring-2 @error('last_name') border-red-400 bg-red-50 @enderror">
+                    @error('last_name')
+                        <p class="mt-1 text-sm text-maroon-600">{{ $message }}</p>
+                    @enderror
+                </div>
+            </div>
+
+            <p class="text-xs text-maroon-800/60">
+                Must match your enrolled record on the SASO student list. If not yet listed, please consult SASO.
+            </p>
+
+            <button type="submit"
+                    class="w-full rounded-xl bg-maroon-800 px-4 py-3.5 text-base font-semibold text-cream-50 hover:bg-maroon-700">
+                Proceed
+            </button>
+        @endif
 
         <div class="border-t border-maroon-900/10 pt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-maroon-800/70">
             @if ($isExtension)
@@ -83,4 +113,53 @@
         </div>
     </form>
 </x-page-shell>
+
+@if ($isExtension)
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const studentInput = document.getElementById('student_id');
+        const emailInput   = document.getElementById('email');
+        const noteEl       = document.getElementById('extension-email-note');
+
+        function fetchExtensionEmail(id) {
+            id = (id || '').trim();
+            if (!/^\d{4}-\d{4,6}$/.test(id)) return;
+            if (noteEl) noteEl.innerHTML = '<span class="text-maroon-800/70">Looking up approved leave record…</span>';
+
+            fetch(`/api/students/extension-lookup/${encodeURIComponent(id)}`, {
+                headers: { 'Accept': 'application/json' }
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.found && data.email) {
+                    emailInput.value = data.email;
+                    if (noteEl) {
+                        noteEl.innerHTML = `<span class="text-emerald-700 font-semibold">✓ ${data.message}</span>`;
+                    }
+                } else {
+                    if (noteEl) {
+                        noteEl.innerHTML = `<span class="text-red-600 font-medium">${data.message || 'No approved leave found for this Student ID.'}</span>`;
+                    }
+                }
+            })
+            .catch(() => {
+                if (noteEl) noteEl.textContent = 'Could not verify student record right now.';
+            });
+        }
+
+        let timer;
+        studentInput.addEventListener('input', function () {
+            clearTimeout(timer);
+            timer = setTimeout(() => fetchExtensionEmail(this.value), 400);
+        });
+        studentInput.addEventListener('change', function () {
+            fetchExtensionEmail(this.value);
+        });
+
+        if (studentInput.value) {
+            fetchExtensionEmail(studentInput.value);
+        }
+    });
+</script>
+@endif
 @endsection
