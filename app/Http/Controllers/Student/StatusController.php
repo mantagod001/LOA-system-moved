@@ -30,7 +30,6 @@ class StatusController extends Controller
                     'department',
                     'program',
                     'parentLoa',
-                    'presidentActor',
                     'deptHeadActor',
                     'sasoActor',
                     'campusDirectorActor',

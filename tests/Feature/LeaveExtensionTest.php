@@ -166,20 +166,6 @@ class LeaveExtensionTest extends TestCase
             ->assertSeeText('What to do next');
     }
 
-    public function test_president_cannot_approve_leave(): void
-    {
-        $loa = $this->createSubmittedLeave();
-        $president = User::factory()->create(['role' => UserRole::President]);
-
-        $this->actingAs($president)
-            ->post(route('staff.loa.approve', $loa))
-            ->assertForbidden();
-
-        $this->actingAs($president)
-            ->get(route('staff.loa.show', $loa))
-            ->assertForbidden();
-    }
-
     public function test_saso_cannot_approve_extension_before_department_head(): void
     {
         $parent = $this->createApprovedLeave('2021-0300', 'lee@evsu.edu.ph');

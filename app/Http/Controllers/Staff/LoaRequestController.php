@@ -60,7 +60,7 @@ class LoaRequestController extends Controller
         ];
 
         $loas = (clone $baseScope)
-            ->with(['department', 'program', 'parentLoa', 'extensions', 'presidentActor', 'deptHeadActor', 'sasoActor', 'campusDirectorActor', 'rejectedByActor'])
+            ->with(['department', 'program', 'parentLoa', 'extensions', 'deptHeadActor', 'sasoActor', 'campusDirectorActor', 'rejectedByActor'])
             ->when($filterStatus, fn ($q) => $q->applyStatusFilter($filterStatus), fn ($q) => $q->where('status', '!=', 'draft'))
             ->latest('submitted_at')
             ->paginate(25)
@@ -108,7 +108,6 @@ class LoaRequestController extends Controller
             'program',
             'attachments',
             'parentLoa',
-            'presidentActor',
             'deptHeadActor',
             'sasoActor',
             'campusDirectorActor',

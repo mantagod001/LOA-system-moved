@@ -255,7 +255,6 @@ class LeaveOverdueTest extends TestCase
             'reason'              => 'Need more time.',
             'status'              => 'approved',
             'submitted_at'        => now(),
-            'president_status'    => ApprovalStageStatus::Approved,
             'dept_head_status'    => ApprovalStageStatus::Approved,
             'saso_status'         => ApprovalStageStatus::Approved,
             'campus_director_status' => ApprovalStageStatus::Approved,

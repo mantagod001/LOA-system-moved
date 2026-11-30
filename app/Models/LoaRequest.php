@@ -46,9 +46,6 @@ class LoaRequest extends Model
         'is_extension',
         'parent_loa_id',
         'submitted_at',
-        'president_status',
-        'president_at',
-        'president_by',
         'dept_head_status',
         'dept_head_at',
         'dept_head_by',
@@ -83,7 +80,6 @@ class LoaRequest extends Model
             'return_date'             => 'date',
             'submitted_at'            => 'datetime',
             'is_extension'            => 'boolean',
-            'president_at'            => 'datetime',
             'dept_head_at'            => 'datetime',
             'saso_at'                 => 'datetime',
             'campus_director_at'      => 'datetime',
@@ -94,7 +90,6 @@ class LoaRequest extends Model
             'return_reminder_sent_at' => 'datetime',
             'did_not_enroll_semester' => AcademicSemester::class,
             'resubmit_token_expires_at' => 'datetime',
-            'president_status'        => ApprovalStageStatus::class,
             'dept_head_status'        => ApprovalStageStatus::class,
             'saso_status'             => ApprovalStageStatus::class,
             'campus_director_status'  => ApprovalStageStatus::class,
@@ -231,11 +226,6 @@ class LoaRequest extends Model
         return (bool) $this->is_extension;
     }
 
-    public function presidentActor(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'president_by');
-    }
-
     public function deptHeadActor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'dept_head_by');
@@ -297,10 +287,6 @@ class LoaRequest extends Model
     {
         if ($user->role->is(UserRole::DepartmentHead)) {
             return $query->where('department_id', $user->department_id);
-        }
-
-        if ($user->role->is(UserRole::President)) {
-            return $query->where('is_extension', true);
         }
 
         return $query;
@@ -444,7 +430,6 @@ class LoaRequest extends Model
     public static function stageLabel(string $key): string
     {
         return match ($key) {
-            'president'       => 'President',
             'dept_head'       => 'Department Head',
             'saso'            => 'SASO Officer',
             'campus_director' => 'Campus Director',
@@ -469,7 +454,6 @@ class LoaRequest extends Model
                 'label'  => self::stageLabel($key),
                 'status' => $this->stageStatus($key),
                 'actor'  => match ($key) {
-                    'president'       => $this->presidentActor,
                     'dept_head'       => $this->deptHeadActor,
                     'saso'            => $this->sasoActor,
                     'campus_director' => $this->campusDirectorActor,
@@ -516,7 +500,6 @@ class LoaRequest extends Model
     public function currentStageLabel(): string
     {
         return match ($this->determineCurrentStage()) {
-            'president'       => 'Pending: President',
             'dept_head'       => 'Pending: Dept Head',
             'saso'            => 'Pending: SASO',
             'campus_director' => 'Pending: Campus Director',
@@ -541,7 +524,6 @@ class LoaRequest extends Model
     public function roleStageKey(User $user): ?string
     {
         return match ($user->role) {
-            UserRole::President       => $this->isExtension() ? 'president' : null,
             UserRole::DepartmentHead  => 'dept_head',
             UserRole::SasoOfficer     => 'saso',
             UserRole::CampusDirector  => 'campus_director',
@@ -712,7 +694,7 @@ class LoaRequest extends Model
         // Send approval email AFTER the transaction commits — not inside it.
         if ($fullyApproved) {
             $this->refresh();
-            $this->load(['department', 'program', 'presidentActor', 'deptHeadActor', 'sasoActor', 'campusDirectorActor']);
+            $this->load(['department', 'program', 'deptHeadActor', 'sasoActor', 'campusDirectorActor']);
             OutboundMail::afterResponse($this->email, new LoaApprovedMail($this));
         }
     }
@@ -777,7 +759,6 @@ class LoaRequest extends Model
             UserRole::Administrator,
             UserRole::SasoOfficer,
             UserRole::CampusDirector,
-            UserRole::President,
             UserRole::Registrar    => true,
             UserRole::DepartmentHead => $user->department_id
                 && (int) $user->department_id === (int) $this->department_id,
@@ -827,7 +808,6 @@ class LoaRequest extends Model
             UserRole::CampusDirector,
             UserRole::Registrar,
             UserRole::Guidance => true,
-            UserRole::President => $this->isExtension(),
             UserRole::DepartmentHead => $user->department_id
                 && (int) $user->department_id === (int) $this->department_id,
             default => false,
@@ -865,7 +845,6 @@ class LoaRequest extends Model
             UserRole::CampusDirector,
             UserRole::Registrar,
             UserRole::Guidance => true,
-            UserRole::President => $this->isExtension(),
             UserRole::DepartmentHead => $user->department_id
                 && (int) $user->department_id === (int) $this->department_id,
             default => false,

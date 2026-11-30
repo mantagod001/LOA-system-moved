@@ -219,7 +219,6 @@ class ResubmitController extends Controller
         $stage = $fresh->determineCurrentStage();
 
         $roleMap = [
-            'president'       => UserRole::President,
             'dept_head'       => UserRole::DepartmentHead,
             'saso'            => UserRole::SasoOfficer,
             'campus_director' => UserRole::CampusDirector,

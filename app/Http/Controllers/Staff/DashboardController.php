@@ -26,7 +26,7 @@ class DashboardController extends Controller
         }
 
         $loas = LoaRequest::query()
-            ->with(['department', 'program', 'parentLoa', 'extensions', 'presidentActor', 'deptHeadActor', 'sasoActor', 'campusDirectorActor'])
+            ->with(['department', 'program', 'parentLoa', 'extensions', 'deptHeadActor', 'sasoActor', 'campusDirectorActor'])
             ->scopeForUser($user)
             ->withoutSuperseded()
             ->when($filterStatus, fn ($q) => $q->applyStatusFilter($filterStatus), fn ($q) => $q->where('status', '!=', 'draft'))

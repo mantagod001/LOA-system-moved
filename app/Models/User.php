@@ -109,10 +109,6 @@ class User extends Authenticatable
                 && (int) $request->department_id === (int) $this->department_id;
         }
 
-        if ($this->role->is(UserRole::President)) {
-            return $request->isExtension();
-        }
-
         return true;
     }
 }

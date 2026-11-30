@@ -5,7 +5,7 @@
 @section('content')
 <x-page-shell eyebrow="Staff" title="Staff login">
     <x-slot:lead>
-        For Department Head, SASO, Campus Director, President, Registrar, and Guidance.
+        For Department Head, SASO, Campus Director, Registrar, and Guidance.
         Staff accounts are created by the System Administrator.
         Students use <a href="{{ route('student.identity') }}" class="font-semibold underline">Request LOA</a> instead.
     </x-slot:lead>

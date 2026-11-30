@@ -29,10 +29,6 @@ class LoaRequestPolicy
 
     public function view(User $user, LoaRequest $loaRequest): bool
     {
-        if ($user->role->is(UserRole::President)) {
-            return $loaRequest->isExtension();
-        }
-
         if (! $user->role->is(UserRole::DepartmentHead)) {
             return true;
         }
@@ -188,7 +184,6 @@ class LoaRequestPolicy
             UserRole::Administrator,
             UserRole::SasoOfficer,
             UserRole::CampusDirector,
-            UserRole::President,
             UserRole::Registrar,
         ], true)) {
             return Response::allow();

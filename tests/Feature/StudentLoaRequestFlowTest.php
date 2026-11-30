@@ -33,7 +33,7 @@ class StudentLoaRequestFlowTest extends TestCase
             ->assertSee('Ask about LOA')
             ->assertSee('Choose a question')
             ->assertSee('If it is not approved')
-            ->assertSee('The President does not approve a new leave.')
+            ->assertSee('A new leave goes to the Department Head, then SASO, then the Campus Director.')
             ->assertSee('Documents are optional.')
             ->assertSee('choose Check LOA Status')
             ->assertSee('The email does not enroll you and does not extend the leave.');

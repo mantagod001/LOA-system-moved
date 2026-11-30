@@ -86,14 +86,6 @@ class StaffUsersSeeder extends Seeder
                 'department_id' => null,
             ],
             [
-                'first_name' => 'University',
-                'middle_name' => null,
-                'last_name' => 'President',
-                'email' => 'president@evsu.edu.ph',
-                'role' => UserRole::President,
-                'department_id' => null,
-            ],
-            [
                 'first_name' => 'Jonnah',
                 'middle_name' => 'R.',
                 'last_name' => 'Benitez',
