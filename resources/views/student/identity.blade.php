@@ -1,12 +1,19 @@
-@php $isExtension = $isExtension ?? false; @endphp
+@php
+    $isExtension = $isExtension ?? false;
+    $isUpdate = $isUpdate ?? false;
+    $isChildFlow = $isExtension || $isUpdate;
+@endphp
 @extends('layouts.app')
 
-@section('title', $isExtension ? 'Extend leave' : 'Request LOA')
+@section('title', $isUpdate ? 'Update Leave (Return Earlier)' : ($isExtension ? 'Extend leave' : 'Request LOA'))
 
 @section('content')
-<x-page-shell eyebrow="{{ $isExtension ? 'Student · no account needed' : 'Step 1 of 2 · Student lookup' }}" title="{{ $isExtension ? 'Extend an approved leave' : 'Request Leave of Absence' }}">
+<x-page-shell eyebrow="{{ $isChildFlow ? 'Student · no account needed' : 'Step 1 of 2 · Student lookup' }}"
+             title="{{ $isUpdate ? 'Update Leave — Return Earlier' : ($isExtension ? 'Extend an approved leave' : 'Request Leave of Absence') }}">
     <x-slot:lead>
-        @if ($isExtension)
+        @if ($isUpdate)
+            Returning earlier than your declared return date? Enter the student number from your approved leave. After email verification, select your new earlier return date.
+        @elseif ($isExtension)
             Enter the student number and email address from your approved leave. Both must match. After email verification, the extension form is pre-filled from that leave.
         @else
             Enter your Student ID number, First name, and Last name as officially enrolled. We will verify your record against the SASO student directory before sending your verification code.
@@ -20,7 +27,7 @@
         </div>
     @endif
 
-    <form method="POST" action="{{ route($isExtension ? 'student.extend.store' : 'student.identity.store') }}" class="space-y-5 rounded-2xl border border-maroon-900/10 bg-white p-6 sm:p-8">
+    <form method="POST" action="{{ route($isUpdate ? 'student.update.store' : ($isExtension ? 'student.extend.store' : 'student.identity.store')) }}" class="space-y-5 rounded-2xl border border-maroon-900/10 bg-white p-6 sm:p-8">
         @csrf
 
         <div>
@@ -37,7 +44,7 @@
             @enderror
         </div>
 
-        @if ($isExtension)
+        @if ($isChildFlow)
             <div>
                 <label for="email" class="block text-sm font-medium text-maroon-900">Verified leave email</label>
                 <input id="email" name="email" type="email"
@@ -95,15 +102,26 @@
         @endif
 
         <div class="border-t border-maroon-900/10 pt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-maroon-800/70">
-            @if ($isExtension)
+            @if ($isUpdate)
                 <p>
-                    Applying for a new leave instead?
-                    <a href="{{ route('student.identity') }}" class="font-semibold text-maroon-700 underline underline-offset-2 hover:text-maroon-600">Request new LOA</a>
+                    Need to extend your leave instead?
+                    <a href="{{ route('student.extend') }}" class="font-semibold text-maroon-700 underline underline-offset-2 hover:text-maroon-600">Extend leave</a>
+                    ·
+                    <a href="{{ route('student.identity') }}" class="font-semibold text-maroon-700 underline underline-offset-2 hover:text-maroon-600">New LOA</a>
+                </p>
+            @elseif ($isExtension)
+                <p>
+                    Returning earlier instead?
+                    <a href="{{ route('student.update') }}" class="font-semibold text-maroon-700 underline underline-offset-2 hover:text-maroon-600">Update leave</a>
+                    ·
+                    <a href="{{ route('student.identity') }}" class="font-semibold text-maroon-700 underline underline-offset-2 hover:text-maroon-600">New LOA</a>
                 </p>
             @else
                 <p>
-                    Need to extend an approved leave instead?
-                    <a href="{{ route('student.extend') }}" class="font-semibold text-maroon-700 underline underline-offset-2 hover:text-maroon-600">Extend leave</a>
+                    Need to modify an approved leave?
+                    <a href="{{ route('student.extend') }}" class="font-semibold text-maroon-700 underline underline-offset-2 hover:text-maroon-600">Extend</a>
+                    or
+                    <a href="{{ route('student.update') }}" class="font-semibold text-maroon-700 underline underline-offset-2 hover:text-maroon-600">Return earlier</a>
                 </p>
             @endif
             <div class="flex items-center gap-4">

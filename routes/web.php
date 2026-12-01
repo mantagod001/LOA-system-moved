@@ -82,6 +82,7 @@ Route::middleware('auth')->group(function () {
     Route::middleware('dept.scope')->group(function () {
         Route::get('/staff/loa/{loaRequest}',                        [LoaRequestController::class, 'show'])->name('staff.loa.show');
         Route::get('/staff/loa/{loaRequest}/pdf',                    [LoaRequestController::class, 'pdf'])->name('staff.loa.pdf');
+        Route::get('/staff/loa/{loaRequest}/certificate-of-return',  [LoaRequestController::class, 'certificatePdf'])->name('staff.loa.certificate');
         Route::get('/staff/loa/{loaRequest}/files/{attachment}',     [LoaRequestController::class, 'attachment'])->name('staff.loa.attachment');
         Route::post('/staff/loa/{loaRequest}/approve',               [LoaRequestController::class, 'approve'])->name('staff.loa.approve');
         Route::post('/staff/loa/{loaRequest}/reject',                [LoaRequestController::class, 'reject'])->name('staff.loa.reject');
@@ -117,6 +118,10 @@ Route::get('/loa/extend',            [IdentityController::class, 'create'])->nam
 Route::post('/loa/extend',           [IdentityController::class, 'store'])
     ->middleware('throttle:loa-identity')
     ->name('student.extend.store');
+Route::get('/loa/update',            [IdentityController::class, 'create'])->name('student.update');
+Route::post('/loa/update',           [IdentityController::class, 'store'])
+    ->middleware('throttle:loa-identity')
+    ->name('student.update.store');
 Route::get('/loa/request/check-email',[IdentityController::class, 'sent'])->name('student.identity.sent');
 Route::get('/loa/request/verify/{token}',  [IdentityController::class, 'showVerify'])->name('student.identity.verify');
 Route::post('/loa/request/verify/{token}', [IdentityController::class, 'verify'])
@@ -144,6 +149,7 @@ Route::get('/loa/resubmit/{token}/done',  [ResubmitController::class, 'done'])->
 Route::match(['get', 'post'], '/loa/status', [StatusController::class, 'show'])
     ->middleware('throttle:10,1')
     ->name('student.status');
+Route::get('/loa/certificate-of-return/{control_number}', [StatusController::class, 'certificatePdf'])->name('student.certificate.pdf');
 
 // ── Error page previews (local development & testing) ─────────────────────────
 if (app()->environment('local', 'testing')) {

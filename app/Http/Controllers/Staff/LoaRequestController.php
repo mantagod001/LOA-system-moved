@@ -7,6 +7,7 @@ use App\Enums\AcademicSemester;
 use App\Enums\ApprovalStageStatus;
 use App\Models\LoaAttachment;
 use App\Models\LoaRequest;
+use App\Services\CertificateOfReturnPdfGenerator;
 use App\Services\LoaPdfGenerator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -89,6 +90,23 @@ class LoaRequestController extends Controller
         return response($pdfContent, 200, [
             'Content-Type'        => 'application/pdf',
             'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+        ]);
+    }
+
+    public function certificatePdf(LoaRequest $loaRequest): HttpResponse
+    {
+        abort_unless(auth()->user()->canViewLoaRequest($loaRequest), 403);
+
+        abort_unless($loaRequest->returned_at !== null, 403, 'Certificate of Return is only available after student is marked as returned.');
+
+        $generator = new CertificateOfReturnPdfGenerator();
+        $pdfContent = $generator->generate($loaRequest);
+
+        $filename = 'Certificate-of-Return-' . $loaRequest->control_number . '.pdf';
+
+        return response($pdfContent, 200, [
+            'Content-Type'        => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="' . $filename . '"',
         ]);
     }
 

@@ -437,19 +437,55 @@ if (leaveStart && leaveReturn) {
     const formatHint = (date) => date.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
 
     const syncLeaveLimit = () => {
-        const extensionFrom = leaveReturn.getAttribute('data-leave-extension-from');
-        if (extensionFrom) {
-            const currentEnd = parseLocal(extensionFrom);
-            const min = parseLocal(extensionFrom);
-            min.setDate(min.getDate() + 1);
-            const max = parseLocal(extensionFrom);
-            max.setFullYear(max.getFullYear() + 1);
+        const updateFrom = leaveReturn.getAttribute('data-leave-update-from');
+        if (updateFrom) {
+            const currentEnd = parseLocal(updateFrom);
+            const originalStartAttr = leaveReturn.getAttribute('data-leave-update-start') || (leaveStart ? leaveStart.value : null);
+            const baseStart = originalStartAttr ? parseLocal(originalStartAttr) : null;
+
+            // Minimum leave period is 1 month from original start date (Section 11)
+            const min = baseStart ? new Date(baseStart) : new Date(currentEnd);
+            if (baseStart) {
+                min.setMonth(min.getMonth() + 1);
+            }
+
+            // Maximum return date for early return: 1 day before current return date
+            const max = new Date(currentEnd);
+            max.setDate(max.getDate() - 1);
+
             const minValue = toLocalIso(min);
             const maxValue = toLocalIso(max);
             leaveReturn.min = minValue;
             leaveReturn.max = maxValue;
             if (leaveHint) {
-                leaveHint.textContent = `Current leave ends ${formatHint(currentEnd)}. New return date: ${formatHint(min)} through ${formatHint(max)}.`;
+                leaveHint.textContent = `Current leave ends ${formatHint(currentEnd)}. Early return must be between ${formatHint(min)} (minimum 1 month leave) and ${formatHint(max)}.`;
+            }
+            if (leaveReturn.value && (leaveReturn.value < minValue || leaveReturn.value > maxValue)) {
+                leaveReturn.value = '';
+            }
+            return;
+        }
+
+        const extensionFrom = leaveReturn.getAttribute('data-leave-extension-from');
+        if (extensionFrom) {
+            const currentEnd = parseLocal(extensionFrom);
+            const originalStartAttr = leaveReturn.getAttribute('data-leave-original-start') || (leaveStart ? leaveStart.value : null);
+            const baseStart = originalStartAttr ? parseLocal(originalStartAttr) : currentEnd;
+
+            // Minimum extension: 1 month from current leave end (Section 11)
+            const min = parseLocal(extensionFrom);
+            min.setMonth(min.getMonth() + 1);
+
+            // Maximum total leave: 1 year (12 months) from original start date (Section 6)
+            const max = new Date(baseStart);
+            max.setFullYear(max.getFullYear() + 1);
+
+            const minValue = toLocalIso(min);
+            const maxValue = toLocalIso(max);
+            leaveReturn.min = minValue;
+            leaveReturn.max = maxValue;
+            if (leaveHint) {
+                leaveHint.textContent = `Current leave ends ${formatHint(currentEnd)}. Minimum extension is 1 month: allowed return dates are ${formatHint(min)} through ${formatHint(max)} (12 months maximum).`;
             }
             if (leaveReturn.value && (leaveReturn.value < minValue || leaveReturn.value > maxValue)) {
                 leaveReturn.value = '';
@@ -458,24 +494,29 @@ if (leaveStart && leaveReturn) {
         }
 
         if (!leaveStart.value) {
+            leaveReturn.removeAttribute('min');
             leaveReturn.removeAttribute('max');
-            if (leaveHint) leaveHint.textContent = 'Select a start date to see the latest allowed return date.';
+            if (leaveHint) leaveHint.textContent = 'Select a start date to see the allowed return date range.';
             return;
         }
-        const start = parseLocal(leaveStart.value);
+        const min = parseLocal(leaveStart.value);
+        min.setMonth(min.getMonth() + 1);
+        const minValue = toLocalIso(min);
+
         const max = parseLocal(leaveStart.value);
         max.setFullYear(max.getFullYear() + 1);
         const maxValue = toLocalIso(max);
-        leaveReturn.min = leaveStart.value;
+
+        leaveReturn.min = minValue;
         leaveReturn.max = maxValue;
         if (leaveHint) {
-            leaveHint.textContent = `Latest allowed return date: ${formatHint(max)}.`;
+            leaveHint.textContent = `Allowed return date: between ${formatHint(min)} (minimum 1 month) and ${formatHint(max)} (maximum 1 year).`;
         }
         if (leaveReturn.value && leaveReturn.value > maxValue) {
             leaveReturn.value = maxValue;
         }
-        if (leaveReturn.value && leaveReturn.value <= leaveStart.value) {
-            leaveReturn.value = '';
+        if (leaveReturn.value && leaveReturn.value < minValue) {
+            leaveReturn.value = minValue;
         }
     };
     leaveStart.addEventListener('change', syncLeaveLimit);

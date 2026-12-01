@@ -202,7 +202,8 @@ class LeaveExtensionTest extends TestCase
         $done = $extension->fresh();
         $this->assertSame('approved', $done->status);
         $this->assertTrue($done->campus_director_status->is(ApprovalStageStatus::Approved));
-        $this->assertStringStartsWith('EVSU-OC-EXT-', $done->control_number);
+        // Section 7: Retain original tracking number
+        $this->assertSame($parent->control_number, $done->control_number);
     }
 
     private function createSubmittedLeave(): LoaRequest
@@ -247,17 +248,24 @@ class LeaveExtensionTest extends TestCase
         $parent = $this->createApprovedLeave('2021-0200', 'student200@evsu.edu.ph');
         $ext = $this->createSubmittedExtension($parent);
 
-        // On Dashboard: only extension appears, parent LOA is excluded
+        // Both share the same tracking number under Section 7
+        $this->assertSame($parent->control_number, $ext->control_number);
+
+        // On Dashboard: only extension row appears, parent LOA is excluded
         $res = $this->actingAs($dh)->get(route('staff.dashboard'));
         $res->assertOk();
         $res->assertSee($ext->control_number);
-        $res->assertDontSee($parent->control_number);
+        $res->assertSee('Extension');
+        $this->assertEquals(1, substr_count($res->getContent(), route('staff.loa.show', $ext)));
+        $this->assertEquals(0, substr_count($res->getContent(), route('staff.loa.show', $parent)));
 
         // On Pipeline: only extension appears, parent LOA is excluded
         $pipe = $this->actingAs($dh)->get(route('staff.pipeline'));
         $pipe->assertOk();
         $pipe->assertSee($ext->control_number);
-        $pipe->assertDontSee($parent->control_number);
+        $pipe->assertSee('Extension');
+        $this->assertGreaterThanOrEqual(1, substr_count($pipe->getContent(), route('staff.loa.show', $ext)));
+        $this->assertEquals(0, substr_count($pipe->getContent(), route('staff.loa.show', $parent)));
 
         // On Parent LOA detail page: shows extension notice banner
         $detail = $this->actingAs($dh)->get(route('staff.loa.show', $parent));
@@ -265,9 +273,10 @@ class LeaveExtensionTest extends TestCase
         $detail->assertSee('An extension request has been filed for this leave');
         $detail->assertSee($ext->control_number);
 
-        // On Extension detail page: shows link to parent LOA
+        // On Extension detail page: shows link to view original leave
         $extDetail = $this->actingAs($dh)->get(route('staff.loa.show', $ext));
         $extDetail->assertOk();
+        $extDetail->assertSee('View Original Leave');
         $extDetail->assertSee($parent->control_number);
     }
 
@@ -300,6 +309,155 @@ class LeaveExtensionTest extends TestCase
         Mail::assertSent(LoaOtpMail::class, function ($mail) {
             return $mail->hasTo('owner206@evsu.edu.ph');
         });
+    }
+
+    public function test_extension_requires_minimum_one_month_duration(): void
+    {
+        $parent = $this->createApprovedLeave('2021-0301', 'min1mo@gmail.com');
+        $parent->update([
+            'start_date' => now()->toDateString(),
+            'return_date' => now()->addMonths(3)->toDateString(),
+        ]);
+
+        $plain = Str::random(40);
+        $token = LoaAccessToken::create([
+            'student_id'   => $parent->student_id,
+            'full_name'    => $parent->full_name,
+            'email'        => $parent->email,
+            'token_hash'   => hash('sha256', $plain),
+            'expires_at'   => now()->addHours(24),
+            'otp_verified' => true,
+            'purpose'      => 'extension',
+            'parent_loa_id'=> $parent->id,
+        ]);
+
+        $this->get(route('student.form.show', ['token' => $plain]))->assertOk();
+
+        // Attempting to extend by only 5 days (less than 1 month)
+        $invalidReturn = $parent->return_date->copy()->addDays(5)->toDateString();
+
+        $response = $this->post(route('student.form.store', ['token' => $plain]), [
+            'student_id'          => $parent->student_id,
+            'department_id'       => $parent->department_id,
+            'program_id'          => $parent->program_id,
+            'year_level'          => $parent->year_level,
+            'academic_year'       => '2026-2027',
+            'semester'            => '1st',
+            'start_date'          => $parent->start_date->toDateString(),
+            'return_date'         => $invalidReturn,
+            'reason'              => 'Need a few more days.',
+            'parent_first_name'   => 'Juan',
+            'parent_last_name'    => 'Dela Cruz',
+            'parent_relationship' => 'father',
+            'parent_phone'        => '917-123-4567',
+        ]);
+
+        $response->assertSessionHasErrors(['return_date' => 'The minimum Leave of Absence period is one (1) month. Please select a valid leave duration.']);
+    }
+
+    public function test_extension_cannot_exceed_twelve_months_total_duration(): void
+    {
+        $parent = $this->createApprovedLeave('2021-0302', 'max12mo@gmail.com');
+        $parent->update([
+            'start_date' => now()->toDateString(),
+            'return_date' => now()->addMonths(6)->toDateString(),
+        ]);
+
+        $plain = Str::random(40);
+        $token = LoaAccessToken::create([
+            'student_id'   => $parent->student_id,
+            'full_name'    => $parent->full_name,
+            'email'        => $parent->email,
+            'token_hash'   => hash('sha256', $plain),
+            'expires_at'   => now()->addHours(24),
+            'otp_verified' => true,
+            'purpose'      => 'extension',
+            'parent_loa_id'=> $parent->id,
+        ]);
+
+        $this->get(route('student.form.show', ['token' => $plain]))->assertOk();
+
+        // Attempting to extend to 15 months from original start date
+        $invalidReturn = $parent->start_date->copy()->addMonths(15)->toDateString();
+
+        $response = $this->post(route('student.form.store', ['token' => $plain]), [
+            'student_id'          => $parent->student_id,
+            'department_id'       => $parent->department_id,
+            'program_id'          => $parent->program_id,
+            'year_level'          => $parent->year_level,
+            'academic_year'       => '2026-2027',
+            'semester'            => '1st',
+            'start_date'          => $parent->start_date->toDateString(),
+            'return_date'         => $invalidReturn,
+            'reason'              => 'Need extended leave beyond one year.',
+            'parent_first_name'   => 'Juan',
+            'parent_last_name'    => 'Dela Cruz',
+            'parent_relationship' => 'father',
+            'parent_phone'        => '917-123-4567',
+        ]);
+
+        $response->assertSessionHasErrors(['return_date' => 'The total Leave of Absence period cannot exceed one (1) year (12 months) from the original start date.']);
+    }
+
+    public function test_retaining_original_control_number_on_extension_submission(): void
+    {
+        $parent = $this->createApprovedLeave('2021-0303', 'samenum@gmail.com');
+
+        $plain = Str::random(40);
+        $token = LoaAccessToken::create([
+            'student_id'   => $parent->student_id,
+            'full_name'    => $parent->full_name,
+            'email'        => $parent->email,
+            'token_hash'   => hash('sha256', $plain),
+            'expires_at'   => now()->addHours(24),
+            'otp_verified' => true,
+            'purpose'      => 'extension',
+            'parent_loa_id'=> $parent->id,
+        ]);
+
+        $this->get(route('student.form.show', ['token' => $plain]))->assertOk();
+
+        // Valid extension: 2 months after current return, within 12 months total
+        $validReturn = $parent->return_date->copy()->addMonths(2)->toDateString();
+
+        $response = $this->post(route('student.form.store', ['token' => $plain]), [
+            'student_id'          => $parent->student_id,
+            'department_id'       => $parent->department_id,
+            'program_id'          => $parent->program_id,
+            'year_level'          => $parent->year_level,
+            'academic_year'       => '2026-2027',
+            'semester'            => '1st',
+            'start_date'          => $parent->start_date->toDateString(),
+            'return_date'         => $validReturn,
+            'reason'              => 'Need 2 more months for recovery.',
+            'parent_first_name'   => 'Juan',
+            'parent_last_name'    => 'Dela Cruz',
+            'parent_relationship' => 'father',
+            'parent_phone'        => '917-123-4567',
+        ]);
+
+        $response->assertRedirect(route('student.form.submitted', ['token' => $plain]));
+
+        $extension = LoaRequest::query()->where('parent_loa_id', $parent->id)->firstOrFail();
+        // Section 7: Retain original tracking number
+        $this->assertSame($parent->control_number, $extension->control_number);
+    }
+
+    public function test_reaching_twelve_months_blocks_extension_request(): void
+    {
+        $parent = $this->createApprovedLeave('2021-0304', 'twelve@gmail.com');
+        // Set parent to full 12 months
+        $parent->update([
+            'start_date'  => now()->subMonths(12)->toDateString(),
+            'return_date' => now()->toDateString(),
+        ]);
+
+        $response = $this->from(route('student.extend'))->post(route('student.extend.store'), [
+            'student_id' => '2021-0304',
+            'email'      => 'twelve@gmail.com',
+        ]);
+
+        $response->assertSessionHasErrors(['student_id' => 'You have reached the maximum allowable Leave of Absence duration of one (1) academic year (12 months).']);
     }
 
     private function createApprovedLeave(string $studentId, string $email): LoaRequest

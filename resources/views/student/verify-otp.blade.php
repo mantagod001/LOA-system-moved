@@ -43,7 +43,15 @@
             <p>Didn't receive the code? Check your spam folder. The email comes from <strong>EVSU OCC LOA</strong>.</p>
             <p>
                 Wrong email?
-                <a href="{{ route($isExtension ? 'student.extend' : 'student.identity') }}" class="font-semibold text-maroon-700 underline underline-offset-2 hover:text-maroon-600">
+                @php
+                    $startOverRoute = 'student.identity';
+                    if (!empty($isUpdate)) {
+                        $startOverRoute = 'student.update';
+                    } elseif (!empty($isExtension)) {
+                        $startOverRoute = 'student.extend';
+                    }
+                @endphp
+                <a href="{{ route($startOverRoute) }}" class="font-semibold text-maroon-700 underline underline-offset-2 hover:text-maroon-600">
                     Start over
                 </a>
             </p>

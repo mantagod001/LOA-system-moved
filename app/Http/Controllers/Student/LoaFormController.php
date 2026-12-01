@@ -106,7 +106,7 @@ class LoaFormController extends Controller
             'attachment_categories.*' => ['nullable', 'string', Rule::enum(AttachmentCategory::class)],
         ];
 
-        $identityRules = $loa->isExtension() ? [] : [
+        $identityRules = ($loa->isExtension() || $loa->isUpdate()) ? [] : [
             'student_id'  => ['required', 'string', 'regex:/^\d{4}-\d{4,6}$/'],
             'department_id' => ['required', 'exists:departments,id'],
             'program_id' => [
@@ -144,19 +144,72 @@ class LoaFormController extends Controller
             'parent_phone.regex'           => 'Enter a valid 10-digit Philippine mobile number, e.g. 917-123-4567.',
         ]);
 
-        if ($loa->isExtension()) {
+        if ($loa->isUpdate()) {
+            $parent = $loa->parentLoa;
+            if (! $parent?->return_date || ! $parent?->start_date) {
+                return back()->withInput()->withErrors(['return_date' => 'The original leave could not be found.']);
+            }
+
+            $newReturn = now()->parse($validated['return_date'])->startOfDay();
+            $currentReturn = $parent->return_date->copy()->startOfDay();
+            $startDate = $parent->start_date->copy()->startOfDay();
+
+            // Section 5.3: Early return date must be strictly earlier than current expected return date
+            if ($newReturn->gte($currentReturn)) {
+                return back()
+                    ->withInput()
+                    ->withErrors(['return_date' => 'The new return date must be earlier than your current expected return date (' . $parent->return_date->format('F j, Y') . ').']);
+            }
+
+            // Section 11: Minimum Leave of Absence duration is one (1) month from start date
+            $minReturn = $startDate->copy()->addMonth();
+            if ($newReturn->lt($minReturn)) {
+                return back()
+                    ->withInput()
+                    ->withErrors(['return_date' => 'The minimum Leave of Absence period is one (1) month. Please select a valid leave duration.']);
+            }
+
+            $validated['start_date'] = $parent->start_date?->toDateString() ?? $validated['start_date'];
+            $validated['student_id'] = $parent->student_id;
+            $validated['department_id'] = $parent->department_id;
+            $validated['program_id'] = $parent->program_id;
+            $validated['year_level'] = $parent->year_level;
+            $validated['academic_year'] = $parent->academic_year;
+            $validated['semester'] = $parent->semester?->value;
+            $validated['first_name'] = $parent->first_name ?: $loa->first_name;
+            $validated['middle_name'] = $parent->middle_name ?: $loa->middle_name;
+            $validated['last_name'] = $parent->last_name ?: $loa->last_name;
+        } elseif ($loa->isExtension()) {
             $parent = $loa->parentLoa;
             if (! $parent?->return_date) {
                 return back()->withInput()->withErrors(['return_date' => 'The original leave could not be found.']);
             }
-            $minReturn = $parent->return_date->copy()->addDay();
-            $maxReturn = $parent->return_date->copy()->addYear();
-            $newReturn = now()->parse($validated['return_date']);
-            if ($newReturn->lt($minReturn) || $newReturn->gt($maxReturn)) {
+            $minReturn = $parent->return_date->copy()->addMonth();
+            $maxReturn = $parent->start_date?->copy()->addYear() ?? $parent->return_date->copy()->addYear();
+            $newReturn = now()->parse($validated['return_date'])->startOfDay();
+
+            // Section 11: Minimum extension period is one (1) month
+            if ($newReturn->lt($minReturn)) {
                 return back()
                     ->withInput()
-                    ->withErrors(['return_date' => 'The new return date must be after the current leave end and cannot add more than one extra year.']);
+                    ->withErrors(['return_date' => 'The minimum Leave of Absence period is one (1) month. Please select a valid leave duration.']);
             }
+
+            // Section 6: Total leave duration cannot exceed one (1) year (12 months)
+            if ($newReturn->gt($maxReturn)) {
+                return back()
+                    ->withInput()
+                    ->withErrors(['return_date' => 'The total Leave of Absence period cannot exceed one (1) year (12 months) from the original start date.']);
+            }
+
+            $usedOtherLeaves = LoaRequest::cumulativeUsedMonths($parent->student_id, $parent->rootLoaId());
+            $proposedMonths = round($parent->start_date->copy()->startOfDay()->floatDiffInMonths($newReturn), 1);
+            if ($usedOtherLeaves + $proposedMonths > 12.0) {
+                return back()
+                    ->withInput()
+                    ->withErrors(['return_date' => 'This extension would exceed the maximum allowable Leave of Absence limit of 12 months across your degree.']);
+            }
+
             $validated['start_date'] = $parent->start_date?->toDateString() ?? $validated['start_date'];
             $validated['student_id'] = $parent->student_id;
             $validated['department_id'] = $parent->department_id;
@@ -188,8 +241,19 @@ class LoaFormController extends Controller
                     ->withErrors(['student_id' => 'This student number already has an approved leave. Use Extend leave if you need more time.']);
             }
 
-            $maxReturn = now()->parse($validated['start_date'])->addYear();
-            if (now()->parse($validated['return_date'])->gt($maxReturn)) {
+            $start = now()->parse($validated['start_date'])->startOfDay();
+            $return = now()->parse($validated['return_date'])->startOfDay();
+
+            // Section 11: Strictly implement minimum LOA duration of one (1) month
+            $minReturn = $start->copy()->addMonth();
+            if ($return->lt($minReturn)) {
+                return back()
+                    ->withInput()
+                    ->withErrors(['return_date' => 'The minimum Leave of Absence period is one (1) month. Please select a valid leave duration.']);
+            }
+
+            $maxReturn = $start->copy()->addYear();
+            if ($return->gt($maxReturn)) {
                 return back()
                     ->withInput()
                     ->withErrors(['return_date' => 'The approved leave period cannot exceed one year.']);
@@ -351,16 +415,18 @@ class LoaFormController extends Controller
             'status'      => 'draft',
         ];
 
-        if ($access->isExtension()) {
+        if ($access->isExtension() || $access->isUpdate()) {
             $parent = $access->parentLoa ?: LoaRequest::find($access->parent_loa_id);
             if (! $parent || $parent->status !== 'approved') {
+                $route = $access->isUpdate() ? 'student.update' : 'student.extend';
                 return redirect()
-                    ->route('student.extend')
-                    ->withErrors(['email' => 'No approved leave was found to extend. Request a new LOA first.']);
+                    ->route($route)
+                    ->withErrors(['email' => 'No approved leave was found. Request a new LOA first.']);
             }
 
             $attrs = array_merge($attrs, [
-                'is_extension'        => true,
+                'is_extension'        => $access->isExtension(),
+                'is_update'           => $access->isUpdate(),
                 'parent_loa_id'       => $parent->id,
                 'department_id'       => $parent->department_id,
                 'program_id'          => $parent->program_id,
@@ -460,7 +526,7 @@ class LoaFormController extends Controller
 
     private function unlistedNewRequestRedirect(LoaAccessToken $access): ?RedirectResponse
     {
-        if ($access->isExtension()) {
+        if ($access->isExtension() || $access->isUpdate()) {
             return null;
         }
 
@@ -513,7 +579,12 @@ class LoaFormController extends Controller
 
     private function invalidFormRedirect(?LoaAccessToken $access, string $message): RedirectResponse
     {
-        $route = $access?->isExtension() ? 'student.extend' : 'student.identity';
+        $route = 'student.identity';
+        if ($access?->isUpdate()) {
+            $route = 'student.update';
+        } elseif ($access?->isExtension()) {
+            $route = 'student.extend';
+        }
 
         return redirect()
             ->route($route)

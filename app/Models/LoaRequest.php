@@ -44,6 +44,7 @@ class LoaRequest extends Model
         'parent_phone',
         'status',
         'is_extension',
+        'is_update',
         'parent_loa_id',
         'submitted_at',
         'dept_head_status',
@@ -80,6 +81,7 @@ class LoaRequest extends Model
             'return_date'             => 'date',
             'submitted_at'            => 'datetime',
             'is_extension'            => 'boolean',
+            'is_update'               => 'boolean',
             'dept_head_at'            => 'datetime',
             'saso_at'                 => 'datetime',
             'campus_director_at'      => 'datetime',
@@ -226,6 +228,11 @@ class LoaRequest extends Model
         return (bool) $this->is_extension;
     }
 
+    public function isUpdate(): bool
+    {
+        return (bool) $this->is_update;
+    }
+
     public function deptHeadActor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'dept_head_by');
@@ -311,10 +318,28 @@ class LoaRequest extends Model
     public function activeExtension(): ?self
     {
         if ($this->relationLoaded('extensions')) {
-            return $this->extensions->where('status', '!=', 'draft')->first();
+            return $this->extensions->where('is_extension', true)->where('status', '!=', 'draft')->first();
         }
 
-        return $this->extensions()->where('status', '!=', 'draft')->first();
+        return $this->extensions()->where('is_extension', true)->where('status', '!=', 'draft')->first();
+    }
+
+    public function hasActiveUpdate(): bool
+    {
+        if ($this->relationLoaded('extensions')) {
+            return $this->extensions->where('is_update', true)->where('status', '!=', 'draft')->isNotEmpty();
+        }
+
+        return $this->extensions()->where('is_update', true)->where('status', '!=', 'draft')->exists();
+    }
+
+    public function activeUpdate(): ?self
+    {
+        if ($this->relationLoaded('extensions')) {
+            return $this->extensions->where('is_update', true)->where('status', '!=', 'draft')->first();
+        }
+
+        return $this->extensions()->where('is_update', true)->where('status', '!=', 'draft')->first();
     }
 
     public function scopeOverdue(Builder $query): Builder
@@ -411,14 +436,127 @@ class LoaRequest extends Model
             return;
         }
 
+        // Section 7: Extensions and updates retain the original tracking number
+        if ($this->isExtension() || $this->isUpdate()) {
+            $parent = $this->parentLoa ?: ($this->parent_loa_id ? static::find($this->parent_loa_id) : null);
+            if ($parent?->control_number) {
+                $this->control_number = $parent->control_number;
+                return;
+            }
+        }
+
         $year = now()->year;
-        $prefix = $this->isExtension() ? 'EVSU-OC-EXT' : 'EVSU-OC-LOA';
+        $prefix = 'EVSU-OC-LOA';
         $sequence = static::query()
             ->whereNotNull('control_number')
             ->where('control_number', 'like', "{$prefix}-{$year}-%")
             ->count() + 1;
 
         $this->control_number = sprintf('%s-%d-%04d', $prefix, $year, $sequence);
+    }
+
+    /**
+     * Calculate duration of this leave in months (rounded to 1 decimal place).
+     */
+    public function durationInMonths(): float
+    {
+        if (! $this->start_date || ! $this->return_date) {
+            return 0.0;
+        }
+
+        $start = $this->start_date->copy()->startOfDay();
+        $return = $this->return_date->copy()->startOfDay();
+
+        if ($return->lte($start)) {
+            return 0.0;
+        }
+
+        return round($start->floatDiffInMonths($return), 1);
+    }
+
+    /**
+     * Format duration into a human-friendly string (e.g., "5 months", "1 month", "5.5 months").
+     */
+    public function durationLabel(): string
+    {
+        $months = $this->durationInMonths();
+        if ($months <= 0) {
+            return '0 months';
+        }
+
+        $formatted = (floatval(intval($months)) === floatval($months)) ? (string) intval($months) : (string) $months;
+
+        return $formatted . ' ' . ($months == 1.0 ? 'month' : 'months');
+    }
+
+    public function rootLoaId(): int
+    {
+        $current = $this;
+        $seen = [$this->id];
+
+        while ($current->parent_loa_id && ! in_array($current->parent_loa_id, $seen, true)) {
+            $seen[] = $current->parent_loa_id;
+            $parent = $current->relationLoaded('parentLoa')
+                ? $current->parentLoa
+                : static::find($current->parent_loa_id);
+
+            if (! $parent) {
+                break;
+            }
+
+            $current = $parent;
+        }
+
+        return $current->id;
+    }
+
+    /**
+     * Calculate cumulative used LOA months for a student across all approved leaves.
+     * For leaves with extensions/updates, walks down to the latest approved descendant
+     * to avoid double-counting the parent.
+     */
+    public static function cumulativeUsedMonths(string $studentId, ?int $excludeLoaId = null): float
+    {
+        // Find all approved root LOAs (parent_loa_id is null)
+        $rootLeaves = static::query()
+            ->where('student_id', $studentId)
+            ->whereNull('parent_loa_id')
+            ->where('status', 'approved')
+            ->when($excludeLoaId, fn ($q) => $q->where('id', '!=', $excludeLoaId))
+            ->get();
+
+        $totalMonths = 0.0;
+
+        foreach ($rootLeaves as $root) {
+            $cursor = $root;
+            $seen = [$cursor->id];
+            while ($next = $cursor->extensions()->where('status', 'approved')->latest('id')->first()) {
+                if (in_array($next->id, $seen, true)) {
+                    break;
+                }
+                $seen[] = $next->id;
+                $cursor = $next;
+            }
+
+            $effectiveReturn = $cursor->return_date;
+            $start = $root->start_date;
+
+            if ($start && $effectiveReturn && $effectiveReturn->gt($start)) {
+                $totalMonths += round($start->copy()->startOfDay()->floatDiffInMonths($effectiveReturn->copy()->startOfDay()), 1);
+            }
+        }
+
+        return round($totalMonths, 1);
+    }
+
+    /**
+     * Remaining allowable leave duration in months (out of 12 max).
+     */
+    public static function remainingAllowableMonths(string $studentId, ?int $excludeLoaId = null): float
+    {
+        $used = static::cumulativeUsedMonths($studentId, $excludeLoaId);
+
+        return max(0.0, round(12.0 - $used, 1));
     }
 
     /** @return list<string> */
@@ -688,6 +826,14 @@ class LoaRequest extends Model
             if ($allApproved) {
                 $this->update(['status' => 'approved']);
                 $fullyApproved = true;
+
+                // Section 5.3: If this is an early return update, synchronize the revised return date onto the parent
+                if ($this->isUpdate() && $this->parent_loa_id) {
+                    $parent = $this->parentLoa ?: static::find($this->parent_loa_id);
+                    if ($parent && $this->return_date) {
+                        $parent->update(['return_date' => $this->return_date]);
+                    }
+                }
             }
         });
 
@@ -1039,6 +1185,24 @@ class LoaRequest extends Model
 
         return static::query()
             ->where('is_extension', true)
+            ->whereNotIn('status', ['rejected', 'discontinued'])
+            ->where('student_id', $studentId)
+            ->whereRaw('LOWER(email) = ?', [$email])
+            ->where(function ($q) {
+                $q->where('status', '!=', 'draft')
+                    ->orWhereHas('accessToken', function ($token) {
+                        $token->where('expires_at', '>', now())->whereNull('used_at');
+                    });
+            })
+            ->exists();
+    }
+
+    public static function hasInFlightUpdate(string $studentId, string $email): bool
+    {
+        $email = strtolower($email);
+
+        return static::query()
+            ->where('is_update', true)
             ->whereNotIn('status', ['rejected', 'discontinued'])
             ->where('student_id', $studentId)
             ->whereRaw('LOWER(email) = ?', [$email])

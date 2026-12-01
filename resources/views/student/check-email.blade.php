@@ -42,7 +42,15 @@
         </ul>
 
         <div class="flex flex-wrap gap-4 pt-2">
-            <a href="{{ route($isExtension ? 'student.extend' : 'student.identity') }}" class="text-sm font-semibold text-maroon-700 underline underline-offset-2">Request a new link</a>
+            @php
+                $startOverRoute = 'student.identity';
+                if (!empty($isUpdate)) {
+                    $startOverRoute = 'student.update';
+                } elseif (!empty($isExtension)) {
+                    $startOverRoute = 'student.extend';
+                }
+            @endphp
+            <a href="{{ route($startOverRoute) }}" class="text-sm font-semibold text-maroon-700 underline underline-offset-2">Request a new link</a>
             <a href="{{ route('home') }}" class="text-sm font-semibold text-maroon-700">Back to home</a>
         </div>
     </div>

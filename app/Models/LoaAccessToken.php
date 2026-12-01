@@ -52,6 +52,11 @@ class LoaAccessToken extends Model
         return $this->purpose === 'extension';
     }
 
+    public function isUpdate(): bool
+    {
+        return $this->purpose === 'update';
+    }
+
     public function isExpired(): bool
     {
         return $this->expires_at->isPast();

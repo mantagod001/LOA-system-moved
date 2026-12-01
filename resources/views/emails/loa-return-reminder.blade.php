@@ -33,7 +33,7 @@
                                 On that date, go to school. If you are returning, enroll at the Registrar. LeaveFlow does not enroll you.
                             </p>
                             <p style="margin:0 0 16px;font-size:15px;line-height:1.7;color:#2b070d;">
-                                If you need more time, use Extend leave before that date. Use the same student number and EVSU email as this leave.
+                                If you need more time, use Extend leave before that date. Use the same student number and verified email as this leave.
                             </p>
                             <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 16px;">
                                 <tr>

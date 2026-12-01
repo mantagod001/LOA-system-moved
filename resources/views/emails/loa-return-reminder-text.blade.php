@@ -10,7 +10,7 @@ On that date, go to school. If you are returning, enroll at the Registrar.
 LeaveFlow does not enroll you.
 
 If you need more time, use Extend leave before that date. Use the same
-student number and EVSU email as this leave:
+student number and verified email as this leave:
 
 {{ $extendUrl }}
 

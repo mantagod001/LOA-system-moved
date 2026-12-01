@@ -73,7 +73,9 @@
                         <p class="text-xs font-semibold uppercase tracking-widest text-maroon-700">Control Number</p>
                         <p class="mt-0.5 font-mono text-xl font-bold text-maroon-950">{{ $loa->control_number }}</p>
                         @if ($loa->isExtension())
-                            <p class="mt-1 text-xs font-semibold text-indigo-800">Leave extension{{ $loa->parentLoa?->control_number ? ' of '.$loa->parentLoa->control_number : '' }}</p>
+                            <p class="mt-1 text-xs font-semibold text-indigo-800">Leave Extension</p>
+                        @elseif ($loa->isUpdate())
+                            <p class="mt-1 text-xs font-semibold text-sky-800">Early Return Update</p>
                         @endif
                     </div>
                     @if ($loa->isOverdue())
@@ -114,6 +116,17 @@
                         <dt class="text-xs text-maroon-900/50">Leave period</dt>
                         <dd class="mt-0.5 text-maroon-950">
                             {{ $loa->start_date?->format('M j, Y') }} → {{ $loa->return_date?->format('M j, Y') }}
+                            <span class="text-xs font-semibold text-maroon-700">({{ $loa->durationLabel() }})</span>
+                        </dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-maroon-900/50">Remaining Allowable</dt>
+                        <dd class="mt-0.5 font-medium text-emerald-800">
+                            @php
+                                $cumRemaining = \App\Models\LoaRequest::remainingAllowableMonths($loa->student_id);
+                            @endphp
+                            {{ $cumRemaining }} {{ $cumRemaining == 1 ? 'month' : 'months' }}
+                            <span class="text-xs font-normal text-maroon-900/50">(Max: 12)</span>
                         </dd>
                     </div>
                     <div>
@@ -128,6 +141,34 @@
                                 Resubmission #{{ $loa->resubmit_count }}
                             </span>
                         </dd>
+                    </div>
+                    @endif
+                    @if ($loa->isExtension() && $loa->parentLoa)
+                    <div class="col-span-2 sm:col-span-3 rounded-lg bg-indigo-50/80 border border-indigo-200 p-3 mt-1">
+                        <p class="text-xs font-semibold text-indigo-900">Original Leave History</p>
+                        <p class="text-xs text-indigo-800 mt-0.5">
+                            Original leave: <strong>{{ $loa->parentLoa->start_date?->format('M j, Y') }} → {{ $loa->parentLoa->return_date?->format('M j, Y') }}</strong>
+                            ({{ $loa->parentLoa->durationLabel() }}).
+                            Extended under this tracking number to <strong>{{ $loa->return_date?->format('M j, Y') }}</strong>.
+                        </p>
+                    </div>
+                    @elseif ($loa->isUpdate() && $loa->parentLoa)
+                    <div class="col-span-2 sm:col-span-3 rounded-lg bg-sky-50/80 border border-sky-200 p-3 mt-1">
+                        <p class="text-xs font-semibold text-sky-900">Original Leave History</p>
+                        <p class="text-xs text-sky-800 mt-0.5">
+                            Original leave: <strong>{{ $loa->parentLoa->start_date?->format('M j, Y') }} → {{ $loa->parentLoa->return_date?->format('M j, Y') }}</strong>
+                            ({{ $loa->parentLoa->durationLabel() }}).
+                            Updated early return under this tracking number to <strong>{{ $loa->return_date?->format('M j, Y') }}</strong>.
+                        </p>
+                    </div>
+                    @elseif ($loa->extensions && $loa->extensions->where('status', '!=', 'draft')->isNotEmpty())
+                    <div class="col-span-2 sm:col-span-3 rounded-lg bg-indigo-50/80 border border-indigo-200 p-3 mt-1">
+                        <p class="text-xs font-semibold text-indigo-900">Leave Updates & Extensions</p>
+                        @foreach ($loa->extensions->where('status', '!=', 'draft') as $child)
+                            <p class="text-xs text-indigo-800 mt-0.5">
+                                {{ $child->isUpdate() ? 'Early return update' : 'Extension' }} to <strong>{{ $child->return_date?->format('M j, Y') }}</strong> (Status: <strong>{{ $child->statusLabel() }}</strong>).
+                            </p>
+                        @endforeach
                     </div>
                     @endif
                 </dl>
@@ -201,6 +242,11 @@
                     <div class="mt-4 rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-3 text-center">
                         <p class="text-sm font-semibold text-emerald-700">Marked as returned</p>
                         <p class="text-xs text-emerald-600 mt-0.5">Recorded in LeaveFlow on {{ $loa->returned_at->format('F j, Y') }}.</p>
+                        <a href="{{ route('student.certificate.pdf', ['control_number' => $loa->control_number, 'student_id' => $loa->student_id]) }}"
+                           target="_blank"
+                           class="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-800">
+                            ↓ Download Certificate of Return (PDF)
+                        </a>
                     </div>
                 @elseif ($stageName === 'done' || $loa->status === 'approved')
                     <div class="mt-4 rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-3 text-center">

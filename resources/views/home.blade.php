@@ -17,7 +17,7 @@
         ['group' => 'If it is not approved', 'question' => 'What if my leave is not approved?', 'keywords' => ['rejected', 'not approved', 'why was i rejected'], 'answer' => 'You get an email saying the leave was not approved, with the reason. The office that said no will look at it again if you resubmit. Offices that already said yes stay yes. Your control number stays the same, with a revision. Check LOA Status on the home page also shows that it was not approved.'],
         ['group' => 'If it is not approved', 'question' => 'How do I resubmit?', 'keywords' => ['resubmit', 'submit again', 'fix my application'], 'answer' => 'Open the email that says your leave was not approved. Click Resubmit My LOA Application. Change what they asked you to fix, then send it. The link lasts 7 days and works one time. Files you already sent stay. New files are added. If the link expired, contact your Department Head or SASO. Start a new Request LOA only if this is a different leave.'],
         ['group' => 'After it is approved', 'question' => 'What happens after approval?', 'keywords' => ['after approval', 'what happens after', 'official pdf', 'guidance'], 'answer' => 'You receive an email with the official PDF. Keep the control number. Registrar and Guidance update their office records. They do not approve the leave. Enrolling is done at the Registrar. LeaveFlow does not enroll you.'],
-        ['group' => 'After it is approved', 'question' => 'How do I extend a leave?', 'keywords' => ['extend', 'extension', 'more time'], 'answer' => 'Choose Extend leave. Your student number and verified email must both match the approved leave. An extension follows the same sequential review as a new leave: Department Head, then SASO, and finally the Campus Director.'],
+        ['group' => 'After it is approved', 'question' => 'How do I extend or update a leave?', 'keywords' => ['extend', 'extension', 'update', 'early return', 'more time', 'earlier'], 'answer' => 'Choose Extend leave to extend your leave (up to 12 months maximum), or choose Update leave if you plan to return earlier than your declared return date. Both options require your student number and verified email to match your approved leave, and follow the same review pipeline.'],
         ['group' => 'After it is approved', 'question' => 'Will I be reminded before my leave ends?', 'keywords' => ['remind', 'reminder', 'seven days', 'leave ends', 'before my leave', 'almost done', 'return date'], 'answer' => 'Seven days before the return date, you receive one email. Go to school that day and enroll at the Registrar, or use Extend leave before that date if you need more time. The email does not enroll you and does not extend the leave. A leave shorter than 7 days does not get this email.'],
         ['group' => 'After it is approved', 'question' => 'What if I come back or do not enroll?', 'keywords' => ['come back', 'returned', 'enroll', 'did not', 'overdue'], 'answer' => 'LeaveFlow does not see enrollment. After the return date, staff mark Returned if you came back, or Did not enroll if the office confirmed you did not enroll that term. Until one of those is recorded, the leave can show as overdue.'],
         ['group' => 'After it is approved', 'question' => 'What does discontinued mean?', 'keywords' => ['discontinue', 'discontinued', 'withdrawn'], 'answer' => 'Staff can mark a leave discontinued or withdrawn. You receive an email. You can confirm it on Check LOA Status with your control number and student number. Contact SASO or your Department Head if you think this was a mistake.'],
@@ -32,7 +32,7 @@
             <h1 class="mt-4 max-w-3xl text-4xl font-semibold leading-tight text-maroon-900 sm:text-5xl lg:text-6xl">Leave of Absence, without the paper trail.</h1>
             <p class="mt-6 max-w-2xl text-lg leading-relaxed text-maroon-800/80 lg:text-xl">
                 LeaveFlow is the campus LOA system for students who need an official leave. Request online,
-                verify with your EVSU email, then track your application with a Control Number.
+                verify your student record and email, then track your application with a Control Number.
             </p>
             <div class="mt-10 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
                 @guest
@@ -41,6 +41,9 @@
                     </a>
                     <a href="{{ route('student.extend') }}" class="inline-flex items-center justify-center rounded-xl border border-maroon-800/20 bg-white px-6 py-3.5 text-center text-base font-semibold text-maroon-900 hover:bg-cream-100">
                         Extend leave
+                    </a>
+                    <a href="{{ route('student.update') }}" class="inline-flex items-center justify-center rounded-xl border border-maroon-800/20 bg-white px-6 py-3.5 text-center text-base font-semibold text-maroon-900 hover:bg-cream-100">
+                        Update leave
                     </a>
                     <a href="{{ route('student.status') }}" class="inline-flex items-center justify-center rounded-xl border border-maroon-800/20 bg-white px-6 py-3.5 text-center text-base font-semibold text-maroon-900 hover:bg-cream-100">
                         Check LOA Status
@@ -72,7 +75,7 @@
             <ol class="mt-6 space-y-5 text-base leading-relaxed text-maroon-800/80 lg:text-lg">
                 <li class="flex gap-4">
                     <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-maroon-800 text-sm font-bold text-cream-50">1</span>
-                    <span>For a new leave, enter your official EVSU email. To extend, student number and that same email must both match the approved leave.</span>
+                    <span>For a new leave, verify your Student ID and name against the SASO list, then enter your active email. To extend or update a leave, use your Student ID and verified leave email.</span>
                 </li>
                 <li class="flex gap-4">
                     <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-maroon-800 text-sm font-bold text-cream-50">2</span>
@@ -84,7 +87,7 @@
                 </li>
                 <li class="flex gap-4">
                     <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-maroon-800 text-sm font-bold text-cream-50">4</span>
-                    <span>Department Head, SASO, then Campus Director review all leaves and extensions in sequence.</span>
+                    <span>Department Head, SASO, then Campus Director review all leaves, extensions, and early return updates in sequence.</span>
                 </li>
             </ol>
         </div>

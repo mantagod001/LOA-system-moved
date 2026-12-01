@@ -213,6 +213,49 @@ class StudentLoaRequestFlowTest extends TestCase
         $this->assertStringStartsWith('EVSU-OC-LOA-2026-', $loa->control_number);
     }
 
+    public function test_form_blocks_duration_less_than_one_month(): void
+    {
+        Mail::fake();
+        $this->seed();
+
+        $department = Department::query()->where('code', 'DCS')->firstOrFail();
+        $program    = Program::query()->where('code', 'BSIT')->firstOrFail();
+
+        $this->listStudent('student@gmail.com', '2024-5555', 'Pedro', '', 'Cruz');
+        [$tokenRecord, $plainToken] = LoaAccessToken::issueForEmail('student@gmail.com', [
+            'student_id' => '2024-5555',
+            'first_name' => 'Pedro',
+            'last_name' => 'Cruz',
+        ], '127.0.0.1');
+        $tokenRecord->update(['otp_verified' => true]);
+
+        // Opens form
+        $this->get(route('student.form.show', $plainToken))->assertOk();
+
+        // Submit with only 15 days duration (e.g. 2026-09-01 to 2026-09-16)
+        $response = $this->post(route('student.form.store', $plainToken), [
+            'student_id'          => '2024-5555',
+            'first_name'          => 'Pedro',
+            'last_name'           => 'Cruz',
+            'department_id'       => $department->id,
+            'program_id'          => $program->id,
+            'year_level'          => 'First Year',
+            'academic_year'       => '2026-2027',
+            'semester'            => 'first',
+            'start_date'          => '2026-09-01',
+            'return_date'         => '2026-09-16',
+            'reason'              => 'Personal rest and recovery for health reasons.',
+            'parent_first_name'   => 'Juan',
+            'parent_last_name'    => 'Cruz',
+            'parent_relationship' => 'father',
+            'parent_phone'        => '917-123-4567',
+        ]);
+
+        $response->assertSessionHasErrors([
+            'return_date' => 'The minimum Leave of Absence period is one (1) month. Please select a valid leave duration.',
+        ]);
+    }
+
     public function test_form_blocks_duplicate_student_id_with_active_or_approved_leave(): void
     {
         Mail::fake();

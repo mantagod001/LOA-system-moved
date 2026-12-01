@@ -35,7 +35,7 @@
                     <tr>
                         <td style="padding:20px 32px 0;">
                             <p style="margin:0 0 10px;font-size:14px;line-height:1.7;color:#2b070d;">
-                                Enter this code on the LOA request page to verify your EVSU email address
+                                Enter this code on the LOA request page to verify your email address
                                 (<strong>{{ $email }}</strong>) and continue with your Leave of Absence application.
                             </p>
                             <p style="margin:0 0 10px;font-size:14px;line-height:1.7;color:#2b070d;">

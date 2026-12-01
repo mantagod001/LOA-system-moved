@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Student;
 
 use App\Http\Controllers\Controller;
 use App\Models\LoaRequest;
+use App\Services\CertificateOfReturnPdfGenerator;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\View\View;
 
 class StatusController extends Controller
@@ -30,6 +32,7 @@ class StatusController extends Controller
                     'department',
                     'program',
                     'parentLoa',
+                    'extensions',
                     'deptHeadActor',
                     'sasoActor',
                     'campusDirectorActor',
@@ -39,6 +42,7 @@ class StatusController extends Controller
                 ->where('control_number', trim($request->input('control_number')))
                 ->where('student_id', trim($request->input('student_id')))
                 ->whereIn('status', ['submitted', 'approved', 'rejected', 'discontinued'])
+                ->latest('id')
                 ->first();
 
             if (! $loa) {
@@ -47,5 +51,29 @@ class StatusController extends Controller
         }
 
         return view('student.status', compact('loa', 'notFound'));
+    }
+
+    public function certificatePdf(Request $request, string $controlNumber): Response
+    {
+        $studentId = $request->query('student_id');
+        abort_unless($studentId && is_string($studentId), 403, 'Student ID is required to verify Certificate of Return.');
+
+        $loa = LoaRequest::query()
+            ->where('control_number', trim($controlNumber))
+            ->where('student_id', trim($studentId))
+            ->where('status', 'approved')
+            ->whereNotNull('returned_at')
+            ->latest('id')
+            ->firstOrFail();
+
+        $generator = new CertificateOfReturnPdfGenerator();
+        $pdfContent = $generator->generate($loa);
+
+        $filename = 'Certificate-of-Return-' . $loa->control_number . '.pdf';
+
+        return response($pdfContent, 200, [
+            'Content-Type'        => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="' . $filename . '"',
+        ]);
     }
 }

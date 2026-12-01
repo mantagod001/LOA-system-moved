@@ -28,15 +28,21 @@
             </p>
         </div>
     @elseif ($loa->returned_at)
-        <div class="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4">
-            <p class="text-sm font-semibold text-emerald-800">Marked as returned</p>
-            <p class="mt-1 text-sm text-emerald-800/80">
-                Recorded {{ $loa->returned_at->format('F j, Y g:i A') }}
-                @if ($loa->returnedByActor)
-                    by {{ $loa->returnedByActor->name }}
-                @endif
-                . This is a LeaveFlow note, not an SIS enrollment record.
-            </p>
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4">
+            <div>
+                <p class="text-sm font-semibold text-emerald-800">Marked as returned</p>
+                <p class="mt-1 text-sm text-emerald-800/80">
+                    Recorded {{ $loa->returned_at->format('F j, Y g:i A') }}
+                    @if ($loa->returnedByActor)
+                        by {{ $loa->returnedByActor->name }}
+                    @endif
+                    . This is a LeaveFlow note, not an SIS enrollment record.
+                </p>
+            </div>
+            <a href="{{ route('staff.loa.certificate', $loa) }}" target="_blank"
+               class="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-800">
+                ↓ Certificate of Return (PDF)
+            </a>
         </div>
     @endif
 
@@ -72,7 +78,17 @@
         @endif
         @if ($loa->isExtension())
             <span class="rounded-full border border-indigo-400 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-800">
-                Extension{{ $loa->parentLoa ? ' of ' : '' }}@if ($loa->parentLoa)<a href="{{ route('staff.loa.show', $loa->parentLoa) }}" class="underline font-bold hover:text-indigo-950">{{ $loa->parentLoa->control_number }}</a>@endif
+                Extension
+                @if ($loa->parentLoa)
+                    · <a href="{{ route('staff.loa.show', $loa->parentLoa) }}" class="underline font-bold hover:text-indigo-950">View Original Leave</a>
+                @endif
+            </span>
+        @elseif ($loa->isUpdate())
+            <span class="rounded-full border border-sky-400 bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-800">
+                Early Return Update
+                @if ($loa->parentLoa)
+                    · <a href="{{ route('staff.loa.show', $loa->parentLoa) }}" class="underline font-bold hover:text-sky-950">View Original Leave</a>
+                @endif
             </span>
         @endif
         @if ($loa->resubmit_count > 0)
@@ -86,7 +102,8 @@
     </div>
 
     @php
-        $activeExtension = $loa->extensions->where('status', '!=', 'draft')->first();
+        $activeExtension = $loa->extensions->where('status', '!=', 'draft')->where('is_update', false)->first();
+        $activeUpdate = $loa->activeUpdate();
     @endphp
     @if ($activeExtension)
         <div class="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-300 bg-indigo-50/80 p-4 text-indigo-950 shadow-sm">
@@ -99,6 +116,20 @@
             </div>
             <a href="{{ route('staff.loa.show', $activeExtension) }}" class="rounded-lg bg-indigo-700 px-3.5 py-1.5 text-xs font-semibold text-white shadow hover:bg-indigo-600">
                 View Extension Application &rarr;
+            </a>
+        </div>
+    @endif
+    @if ($activeUpdate)
+        <div class="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-300 bg-sky-50/80 p-4 text-sky-950 shadow-sm">
+            <div class="flex items-center gap-2.5">
+                <span class="flex h-8 w-8 items-center justify-center rounded-full bg-sky-600 text-white text-sm font-bold">↻</span>
+                <div>
+                    <p class="text-sm font-semibold">An early return update has been filed for this leave.</p>
+                    <p class="text-xs text-sky-800/80">Revised Return Date: <strong>{{ $activeUpdate->return_date?->format('F j, Y') }}</strong> ({{ $activeUpdate->statusLabel() }}).</p>
+                </div>
+            </div>
+            <a href="{{ route('staff.loa.show', $activeUpdate) }}" class="rounded-lg bg-sky-700 px-3.5 py-1.5 text-xs font-semibold text-white shadow hover:bg-sky-600">
+                View Early Return Application &rarr;
             </a>
         </div>
     @endif
@@ -151,9 +182,24 @@
                             <span class="mx-1 text-maroon-900/40">→</span>
                             {{ $loa->return_date?->format('M j, Y') ?? '—' }}
                             @if ($loa->start_date && $loa->return_date)
-                                <span class="ml-1 text-xs font-normal text-maroon-900/50">({{ $loa->start_date->diffInDays($loa->return_date) }} days)</span>
+                                <span class="ml-1 text-xs font-semibold text-maroon-700">({{ $loa->durationLabel() }})</span>
                             @endif
                         </p>
+                    </div>
+                    @php
+                        $cumUsed = \App\Models\LoaRequest::cumulativeUsedMonths($loa->student_id);
+                        $cumRemaining = \App\Models\LoaRequest::remainingAllowableMonths($loa->student_id);
+                    @endphp
+                    <div>
+                        <p class="text-xs text-maroon-900/50">Allowable Leave Balance</p>
+                        <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs">
+                            <span class="rounded bg-amber-100 px-2 py-0.5 font-medium text-amber-900" title="Total months used across approved leaves">
+                                Used: {{ $cumUsed }} {{ $cumUsed == 1 ? 'mo' : 'mos' }}
+                            </span>
+                            <span class="rounded bg-emerald-100 px-2 py-0.5 font-medium text-emerald-800" title="Remaining allowable months (Max: 12 months)">
+                                Remaining: {{ $cumRemaining }} {{ $cumRemaining == 1 ? 'mo' : 'mos' }}
+                            </span>
+                        </div>
                     </div>
                     <div class="col-span-2 sm:col-span-3">
                         <p class="text-xs text-maroon-900/50">Parent / Guardian</p>
@@ -493,6 +539,13 @@
                 <a href="{{ route('staff.loa.pdf', $loa) }}"
                    class="block w-full rounded-xl bg-maroon-800 px-4 py-2.5 text-center text-sm font-semibold text-white shadow-sm hover:bg-maroon-700">
                     ↓ Download Approved PDF
+                </a>
+            @endif
+            @if ($loa->returned_at)
+                <a href="{{ route('staff.loa.certificate', $loa) }}"
+                   target="_blank"
+                   class="block w-full rounded-xl border border-emerald-600 bg-emerald-50 px-4 py-2.5 text-center text-sm font-semibold text-emerald-800 shadow-sm hover:bg-emerald-100">
+                    ↓ Download Certificate of Return (PDF)
                 </a>
             @endif
             <a href="{{ $backUrl }}"

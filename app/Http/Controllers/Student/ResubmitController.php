@@ -115,8 +115,19 @@ class ResubmitController extends Controller
             $validated['academic_year'] = $parent->academic_year;
             $validated['semester'] = $parent->semester?->value ?? $validated['semester'];
         } else {
-            $maxReturn = now()->parse($validated['start_date'])->addYear();
-            if (now()->parse($validated['return_date'])->gt($maxReturn)) {
+            $start = now()->parse($validated['start_date'])->startOfDay();
+            $return = now()->parse($validated['return_date'])->startOfDay();
+
+            // Section 11: Strictly implement minimum LOA duration of one (1) month
+            $minReturn = $start->copy()->addMonth();
+            if ($return->lt($minReturn)) {
+                return back()
+                    ->withInput()
+                    ->withErrors(['return_date' => 'The minimum Leave of Absence period is one (1) month. Please select a valid leave duration.']);
+            }
+
+            $maxReturn = $start->copy()->addYear();
+            if ($return->gt($maxReturn)) {
                 return back()
                     ->withInput()
                     ->withErrors(['return_date' => 'The approved leave period cannot exceed one year.']);

@@ -22,6 +22,7 @@ class IdentityController extends Controller
     {
         return view('student.identity', [
             'isExtension' => request()->routeIs('student.extend'),
+            'isUpdate'    => request()->routeIs('student.update'),
         ]);
     }
 
@@ -30,8 +31,9 @@ class IdentityController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $isExtension = $request->routeIs('student.extend.store');
+        $isUpdate    = $request->routeIs('student.update.store');
 
-        if ($isExtension) {
+        if ($isExtension || $isUpdate) {
             $validated = $request->validate([
                 'student_id' => ['required', 'string', 'regex:/^\d{4}-\d{4,6}$/'],
                 'email'      => ['nullable', 'email', 'max:255'],
@@ -48,7 +50,7 @@ class IdentityController extends Controller
 
             if (! $parent) {
                 return back()->withInput()->withErrors([
-                    'email'      => 'No approved leave was found that matches both this student number and EVSU email.',
+                    'email'      => 'No approved leave was found that matches both this student number and email address.',
                     'student_id' => 'No approved leave was found for this Student ID number.',
                 ]);
             }
@@ -63,7 +65,10 @@ class IdentityController extends Controller
                 ]);
             }
 
-            $block = $this->extensionBlockReason($validated['student_id'], $email, $parent);
+            $block = $isUpdate
+                ? $this->updateBlockReason($validated['student_id'], $email, $parent)
+                : $this->extensionBlockReason($validated['student_id'], $email, $parent);
+
             if ($block) {
                 return back()->withInput()->withErrors([
                     'student_id' => $block,
@@ -76,7 +81,7 @@ class IdentityController extends Controller
                 'middle_name' => $parent?->middle_name ?? null,
                 'last_name'   => $parent?->last_name ?? '',
             ], $request->ip(), [
-                'purpose' => 'extension',
+                'purpose' => $isUpdate ? 'update' : 'extension',
                 'parent_loa_id' => $parent?->id,
             ]);
 
@@ -242,6 +247,7 @@ class IdentityController extends Controller
             'token' => $token,
             'email' => $accessToken->email,
             'isExtension' => $accessToken->isExtension(),
+            'isUpdate' => $accessToken->isUpdate(),
         ]);
     }
 
@@ -275,7 +281,7 @@ class IdentityController extends Controller
                 ->withErrors(['otp' => 'The code is incorrect or has expired. Check your email and try again.']);
         }
 
-        if (! $accessToken->isExtension()) {
+        if (! $accessToken->isExtension() && ! $accessToken->isUpdate()) {
             $isWhitelisted = filled($accessToken->student_id)
                 ? (bool) StudentWhitelist::findByStudentId($accessToken->student_id)
                 : (bool) StudentWhitelist::findByEmail($accessToken->email);
@@ -285,10 +291,10 @@ class IdentityController extends Controller
             }
         }
 
-        // Auto-update student's verified email in SASO directory if it is currently empty
+        // Auto-save student's verified personal email in SASO directory (Checklist 2.3 & 12)
         if (filled($accessToken->student_id)) {
             $officialStudent = StudentWhitelist::findByStudentId($accessToken->student_id);
-            if ($officialStudent && empty($officialStudent->email)) {
+            if ($officialStudent) {
                 $officialStudent->update(['email' => $accessToken->email]);
             }
         }
@@ -319,8 +325,11 @@ class IdentityController extends Controller
             return redirect()->route('student.identity');
         }
 
+        $purpose = $request->session()->get('form_purpose');
+
         return view('student.check-email', [
-            'isExtension' => $request->session()->get('form_purpose') === 'extension',
+            'isExtension' => $purpose === 'extension',
+            'isUpdate'    => $purpose === 'update',
         ]);
     }
 
@@ -337,49 +346,32 @@ class IdentityController extends Controller
             ->first();
     }
 
-    private function newLeaveEmailBlockReason(string $email): ?string
-    {
-        $openLink = LoaAccessToken::query()
-            ->whereRaw('LOWER(email) = ?', [$email])
-            ->whereNull('used_at')
-            ->where('expires_at', '>', now())
-            ->where('otp_verified', true)
-            ->exists();
-
-        $inReview = LoaRequest::query()
-            ->whereRaw('LOWER(email) = ?', [$email])
-            ->whereNotIn('status', ['rejected', 'discontinued', 'approved'])
-            ->where(function ($q) {
-                $q->where('status', '!=', 'draft')
-                    ->orWhereHas('accessToken', function ($token) {
-                        $token->where('expires_at', '>', now())->whereNull('used_at');
-                    });
-            })
-            ->exists();
-
-        if ($openLink || $inReview) {
-            return 'This EVSU email already has an active LOA request. Only one request is allowed at a time.';
-        }
-
-        if (LoaRequest::query()->whereRaw('LOWER(email) = ?', [$email])->where('status', 'approved')->exists()) {
-            return 'You already have an approved leave. Use Extend leave if you need more time.';
-        }
-
-        if (! StudentWhitelist::findByEmail($email)) {
-            return StudentWhitelist::notListedMessage();
-        }
-
-        return null;
-    }
-
     private function extensionBlockReason(string $studentId, string $email, ?LoaRequest $parent): ?string
     {
         if (LoaRequest::hasInFlightExtension($studentId, $email)) {
             return 'You already have a leave extension in progress. Only one extension request is allowed at a time.';
         }
 
+        if (LoaRequest::hasInFlightUpdate($studentId, $email)) {
+            return 'You currently have an early return update in progress. Please wait for it to finish review before filing an extension.';
+        }
+
         if (! $parent) {
-            return 'No approved leave was found that matches both this student number and EVSU email.';
+            return 'No approved leave was found that matches both this student number and email address.';
+        }
+
+        if ($parent->returned_at) {
+            return 'This leave has already been marked as returned.';
+        }
+
+        // Section 6: Check maximum 12-month allowable LOA duration
+        $remaining = LoaRequest::remainingAllowableMonths($studentId);
+        if ($remaining <= 0) {
+            return 'You have reached the maximum allowable Leave of Absence duration of one (1) academic year (12 months).';
+        }
+
+        if ($remaining < 1.0) {
+            return 'You have reached the allowable Leave of Absence limit. Less than one (1) month remains, which does not meet the minimum leave duration.';
         }
 
         $openLink = LoaAccessToken::query()
@@ -398,19 +390,70 @@ class IdentityController extends Controller
         return null;
     }
 
+    private function updateBlockReason(string $studentId, string $email, ?LoaRequest $parent): ?string
+    {
+        if (LoaRequest::hasInFlightUpdate($studentId, $email)) {
+            return 'You already have an early return update in progress. Only one update request is allowed at a time.';
+        }
+
+        if (LoaRequest::hasInFlightExtension($studentId, $email)) {
+            return 'You currently have a leave extension in progress. Please wait for it to finish review before filing an early return update.';
+        }
+
+        if (! $parent) {
+            return 'No approved leave was found that matches both this student number and email address.';
+        }
+
+        if ($parent->returned_at) {
+            return 'This leave has already been marked as returned.';
+        }
+
+        if ($parent->did_not_enroll_at) {
+            return 'This leave has already been recorded as did not enroll. Please contact SASO directly.';
+        }
+
+        if ($parent->isOverdue()) {
+            return 'The expected return date for this leave has already passed. Please contact SASO directly to record your return.';
+        }
+
+        // Section 11: If current duration is already 1 month or less, it cannot be shortened further
+        if ($parent->durationInMonths() <= 1.0) {
+            return 'Your approved leave is already at the minimum allowable duration of one (1) month and cannot be shortened further.';
+        }
+
+        $openLink = LoaAccessToken::query()
+            ->where('student_id', $studentId)
+            ->whereRaw('LOWER(email) = ?', [$email])
+            ->where('purpose', 'update')
+            ->whereNull('used_at')
+            ->where('expires_at', '>', now())
+            ->where('otp_verified', true)
+            ->exists();
+
+        if ($openLink) {
+            return 'You already have an early return update in progress. Only one update request is allowed at a time.';
+        }
+
+        return null;
+    }
+
     private function expiredIdentityRedirect(?string $token = null): RedirectResponse
     {
-        $isExtension = false;
+        $route = 'student.identity';
 
         if (filled($token)) {
             $access = LoaAccessToken::query()
                 ->where('token_hash', LoaAccessToken::hashPlainToken($token))
                 ->first();
-            $isExtension = $access?->isExtension() ?? false;
+            if ($access?->isUpdate()) {
+                $route = 'student.update';
+            } elseif ($access?->isExtension()) {
+                $route = 'student.extend';
+            }
         }
 
         return redirect()
-            ->route($isExtension ? 'student.extend' : 'student.identity')
+            ->route($route)
             ->withErrors(['email' => 'This verification code expired. Request a new code below.']);
     }
 }

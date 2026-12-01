@@ -4,7 +4,7 @@ Your one-time code: {{ $otp }}
 
 This code expires in 10 minutes.
 
-Enter this code on the LOA request page to verify your EVSU email address
+Enter this code on the LOA request page to verify your email address
 ({{ $email }}) and continue with your Leave of Absence application.
 
 What happens next: after this code is verified, we email your private form link. Open that link the same day.
