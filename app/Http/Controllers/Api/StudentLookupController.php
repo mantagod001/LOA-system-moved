@@ -40,11 +40,7 @@ class StudentLookupController extends Controller
             ], 422);
         }
 
-        $parent = \App\Models\LoaRequest::query()
-            ->where('student_id', $normalized)
-            ->where('status', 'approved')
-            ->latest('submitted_at')
-            ->first();
+        $parent = \App\Models\LoaRequest::latestApprovedForStudent($normalized);
 
         if (! $parent) {
             return response()->json([
@@ -54,18 +50,25 @@ class StudentLookupController extends Controller
         }
 
         $email = strtolower($parent->email);
-        $hasInFlight = \App\Models\LoaRequest::hasInFlightExtension($normalized, $email);
+        $hasInFlight = \App\Models\LoaRequest::hasInFlightExtension($normalized, $email)
+            || \App\Models\LoaRequest::hasInFlightUpdate($normalized, $email);
+        $alreadyReturned = $parent->returned_at !== null;
+
+        $message = match (true) {
+            $alreadyReturned => "Leave {$parent->control_number} has already been marked as returned.",
+            $hasInFlight     => 'You already have an active extension or update request in progress for this leave.',
+            default          => "Approved leave found ({$parent->control_number}). Verified email automatically locked.",
+        };
 
         return response()->json([
             'found' => true,
-            'has_in_flight' => $hasInFlight,
+            'has_in_flight' => $hasInFlight || $alreadyReturned,
+            'returned' => $alreadyReturned,
             'student_id' => $normalized,
             'full_name' => $parent->full_name,
             'email' => $email,
             'control_number' => $parent->control_number,
-            'message' => $hasInFlight
-                ? 'You already have an extension request in progress for this leave.'
-                : "Approved leave found ({$parent->control_number}). Verified email automatically locked.",
+            'message' => $message,
         ]);
     }
 }

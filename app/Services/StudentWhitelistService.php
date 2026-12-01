@@ -81,7 +81,7 @@ class StudentWhitelistService
     }
 
     /**
-     * Read a file without saving it, so the Registrar can check the rows first.
+     * Read a file without saving it, so SASO can inspect the rows before importing.
      *
      * @return array{added: int, updated: int, skipped: int, rows: list<array{student_id: string, first_name: string, middle_name: string, last_name: string, email: string, contact_number: string, result: string, note: string, payload: array<string, string>}>}
      */

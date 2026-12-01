@@ -308,6 +308,13 @@ class LoaRequest extends Model
         });
     }
 
+    public function scopeWithoutApprovedSuccessor(Builder $query): Builder
+    {
+        return $query->whereDoesntHave('extensions', function ($q) {
+            $q->where('status', 'approved');
+        });
+    }
+
     public function hasActiveExtension(): bool
     {
         if ($this->relationLoaded('extensions')) {
@@ -1143,7 +1150,7 @@ class LoaRequest extends Model
         $email = strtolower($email);
 
         return static::query()
-            ->withoutSuperseded()
+            ->withoutApprovedSuccessor()
             ->where('status', 'approved')
             ->whereNull('returned_at')
             ->where(function ($q) use ($studentId, $email) {
@@ -1157,11 +1164,128 @@ class LoaRequest extends Model
     public static function approvedMatchingIdAndEmail(string $studentId, string $email): ?self
     {
         return static::query()
+            ->withoutApprovedSuccessor()
             ->where('status', 'approved')
             ->where('student_id', $studentId)
             ->whereRaw('LOWER(email) = ?', [strtolower($email)])
             ->latest('id')
             ->first();
+    }
+
+    public static function latestApprovedForStudent(string $studentId): ?self
+    {
+        return static::query()
+            ->withoutApprovedSuccessor()
+            ->where('student_id', $studentId)
+            ->where('status', 'approved')
+            ->latest('id')
+            ->first();
+    }
+
+    /**
+     * Validate start/return dates against Section 5.3, Section 6, and Section 11 rules
+     * and lock immutable academic/identity fields from the parent LOA for extensions and updates.
+     *
+     * @param  array<string, mixed>  $validated
+     */
+    public function validateLeavePeriod(array &$validated): ?string
+    {
+        if ($this->isUpdate()) {
+            $parent = $this->parentLoa ?: ($this->parent_loa_id ? static::find($this->parent_loa_id) : null);
+            if (! $parent?->return_date || ! $parent?->start_date) {
+                return 'The original leave could not be found.';
+            }
+
+            $newReturn = now()->parse($validated['return_date'])->startOfDay();
+            $currentReturn = $parent->return_date->copy()->startOfDay();
+            $startDate = $parent->start_date->copy()->startOfDay();
+
+            if ($newReturn->gte($currentReturn)) {
+                return 'The new return date must be earlier than your current expected return date (' . $parent->return_date->format('F j, Y') . ').';
+            }
+
+            if ($newReturn->lt($startDate->copy()->addMonth())) {
+                return 'The minimum Leave of Absence period is one (1) month. Please select a valid leave duration.';
+            }
+
+            $this->lockAcademicFieldsFromParent($validated, $parent);
+
+            return null;
+        }
+
+        if ($this->isExtension()) {
+            $parent = $this->parentLoa ?: ($this->parent_loa_id ? static::find($this->parent_loa_id) : null);
+            if (! $parent?->return_date) {
+                return 'The original leave could not be found.';
+            }
+
+            $minReturn = $parent->return_date->copy()->addMonth();
+            $maxReturn = $parent->start_date?->copy()->addYear() ?? $parent->return_date->copy()->addYear();
+            $newReturn = now()->parse($validated['return_date'])->startOfDay();
+
+            if ($newReturn->lt($minReturn)) {
+                return 'The minimum Leave of Absence period is one (1) month. Please select a valid leave duration.';
+            }
+
+            if ($newReturn->gt($maxReturn)) {
+                return 'The total Leave of Absence period cannot exceed one (1) year (12 months) from the original start date.';
+            }
+
+            $baseStart = $parent->start_date?->copy()->startOfDay() ?? $parent->return_date->copy()->startOfDay();
+            $usedOtherLeaves = static::cumulativeUsedMonths($parent->student_id, $parent->rootLoaId());
+            $proposedMonths = round($baseStart->floatDiffInMonths($newReturn), 1);
+            if ($usedOtherLeaves + $proposedMonths > 12.0) {
+                return 'This extension would exceed the maximum allowable Leave of Absence limit of 12 months across your degree.';
+            }
+
+            $this->lockAcademicFieldsFromParent($validated, $parent);
+
+            return null;
+        }
+
+        $start = now()->parse($validated['start_date'])->startOfDay();
+        $return = now()->parse($validated['return_date'])->startOfDay();
+
+        if ($return->lt($start->copy()->addMonth())) {
+            return 'The minimum Leave of Absence period is one (1) month. Please select a valid leave duration.';
+        }
+
+        if ($return->gt($start->copy()->addYear())) {
+            return 'The approved leave period cannot exceed one year.';
+        }
+
+        $studentId = $validated['student_id'] ?? $this->student_id;
+        if (filled($studentId)) {
+            $excludeId = $this->exists ? $this->rootLoaId() : null;
+            $remaining = static::remainingAllowableMonths($studentId, $excludeId);
+            if ($remaining < 1.0) {
+                return 'You have reached the maximum allowable Leave of Absence limit of one (1) academic year (12 months).';
+            }
+
+            $proposedMonths = round($start->floatDiffInMonths($return), 1);
+            if ($proposedMonths > $remaining) {
+                return "This leave duration ({$proposedMonths} months) exceeds your remaining allowable LOA balance of {$remaining} months (12 months maximum across all leaves).";
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     */
+    private function lockAcademicFieldsFromParent(array &$validated, self $parent): void
+    {
+        $validated['start_date'] = $parent->start_date?->toDateString() ?? $validated['start_date'];
+        $validated['student_id'] = $parent->student_id;
+        $validated['department_id'] = $parent->department_id;
+        $validated['program_id'] = $parent->program_id;
+        $validated['year_level'] = $parent->year_level;
+        $validated['academic_year'] = $parent->academic_year;
+        $validated['semester'] = $parent->semester?->value ?? ($validated['semester'] ?? null);
+        $validated['first_name'] = $parent->first_name ?: $this->first_name;
+        $validated['middle_name'] = $parent->middle_name ?: $this->middle_name;
+        $validated['last_name'] = $parent->last_name ?: $this->last_name;
     }
 
     public static function activeForStudentId(string $studentId): ?self
@@ -1179,7 +1303,7 @@ class LoaRequest extends Model
 
         return static::query()
             ->where('is_extension', true)
-            ->whereNotIn('status', ['rejected', 'discontinued'])
+            ->whereNotIn('status', ['approved', 'rejected', 'discontinued'])
             ->where('student_id', $studentId)
             ->whereRaw('LOWER(email) = ?', [$email])
             ->where(function ($q) {
@@ -1197,7 +1321,7 @@ class LoaRequest extends Model
 
         return static::query()
             ->where('is_update', true)
-            ->whereNotIn('status', ['rejected', 'discontinued'])
+            ->whereNotIn('status', ['approved', 'rejected', 'discontinued'])
             ->where('student_id', $studentId)
             ->whereRaw('LOWER(email) = ?', [$email])
             ->where(function ($q) {

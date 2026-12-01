@@ -389,6 +389,122 @@ class LeaveUpdateTest extends TestCase
         $this->assertEquals(0.0, LoaRequest::cumulativeUsedMonths('2021-0110', $update->fresh()->rootLoaId()));
     }
 
+    public function test_rejected_early_return_update_resubmission_enforces_update_rules(): void
+    {
+        Mail::fake();
+
+        $academicYear = \App\Enums\AcademicSemester::yearOptions()[1];
+        $parent = $this->createApprovedLeave('2021-01111', 'resubmit-update@evsu.edu.ph');
+        $start = now()->startOfDay();
+        $parent->update([
+            'start_date' => $start->toDateString(),
+            'return_date' => $start->copy()->addMonths(6)->toDateString(),
+            'academic_year' => $academicYear,
+            'semester' => \App\Enums\AcademicSemester::First->value,
+        ]);
+
+        $update = $this->createSubmittedUpdate($parent->fresh(), $start->copy()->addMonths(3)->toDateString());
+        $update->update([
+            'academic_year' => $academicYear,
+            'semester' => \App\Enums\AcademicSemester::First->value,
+            'parent_first_name' => 'Maria',
+            'parent_last_name' => 'Reyes',
+        ]);
+
+        $deptHead = User::factory()->create([
+            'role' => UserRole::DepartmentHead,
+            'department_id' => $this->dcs->id,
+        ]);
+        $update->markRejectedBy($deptHead, 'Please confirm revised return date.');
+
+        $token = $update->fresh()->issueResubmitToken();
+        $this->assertNotEmpty($token);
+
+        $this->get(route('student.resubmit.show', $token))
+            ->assertOk()
+            ->assertSeeText('Resubmit Early Return Update')
+            ->assertSee('data-leave-update-from="'.$parent->return_date->format('Y-m-d').'"', false)
+            ->assertSee('data-leave-update-start="'.$parent->start_date->format('Y-m-d').'"', false);
+
+        $payload = [
+            'department_id' => $parent->department_id,
+            'program_id' => $parent->program_id,
+            'year_level' => $parent->year_level,
+            'academic_year' => $academicYear,
+            'semester' => \App\Enums\AcademicSemester::First->value,
+            'start_date' => $parent->start_date->format('Y-m-d'),
+            'reason' => 'Revised early return reason.',
+            'parent_first_name' => 'Maria',
+            'parent_last_name' => 'Reyes',
+            'parent_relationship' => \App\Enums\ParentRelationship::Mother->value,
+            'parent_phone' => '917-123-4567',
+        ];
+
+        // 1. Reject return_date >= parent return_date
+        $this->from(route('student.resubmit.show', $token))
+            ->post(route('student.resubmit.store', $token), array_merge($payload, [
+                'return_date' => $parent->return_date->format('Y-m-d'),
+            ]))
+            ->assertSessionHasErrors('return_date');
+
+        // 2. Reject return_date < 1 month from original start_date
+        $this->from(route('student.resubmit.show', $token))
+            ->post(route('student.resubmit.store', $token), array_merge($payload, [
+                'return_date' => $start->copy()->addDays(15)->format('Y-m-d'),
+            ]))
+            ->assertSessionHasErrors('return_date');
+
+        // 3. Accept valid earlier date (>= 1 month from start, < parent return)
+        $validEarlierDate = $start->copy()->addMonths(2)->format('Y-m-d');
+        $this->post(route('student.resubmit.store', $token), array_merge($payload, [
+            'return_date' => $validEarlierDate,
+        ]))
+            ->assertRedirect(route('student.resubmit.done', $token));
+
+        $this->assertSame('submitted', $update->fresh()->status);
+        $this->assertSame($validEarlierDate, $update->fresh()->return_date->format('Y-m-d'));
+    }
+
+    public function test_extension_lookup_ignores_superseded_parent_and_flags_returned_leave(): void
+    {
+        $root = $this->createApprovedLeave('2021-02222', 'lookup-chain@evsu.edu.ph');
+        $start = now()->startOfDay();
+        $root->update([
+            'start_date' => $start->toDateString(),
+            'return_date' => $start->copy()->addMonths(6)->toDateString(),
+        ]);
+
+        // Approved child update supersedes the root leave
+        $childUpdate = $this->createSubmittedUpdate($root, $start->copy()->addMonths(3)->toDateString());
+        $childUpdate->update([
+            'status' => 'approved',
+            'campus_director_status' => ApprovalStageStatus::Approved,
+        ]);
+        $root->update(['superseded_by_loa_id' => $childUpdate->id]);
+
+        // Lookup must resolve the active child update, not the superseded root
+        $this->getJson(route('api.students.extension-lookup', ['student_id' => '2021-02222']))
+            ->assertOk()
+            ->assertJson([
+                'found' => true,
+                'has_in_flight' => false,
+                'returned' => false,
+                'control_number' => $childUpdate->control_number,
+            ]);
+
+        // Mark active leave as returned -> lookup must block & report returned: true
+        $childUpdate->update(['returned_at' => now()]);
+
+        $this->getJson(route('api.students.extension-lookup', ['student_id' => '2021-02222']))
+            ->assertOk()
+            ->assertJson([
+                'found' => true,
+                'has_in_flight' => true,
+                'returned' => true,
+                'control_number' => $childUpdate->control_number,
+            ]);
+    }
+
     private function createApprovedLeave(string $studentId, string $email): LoaRequest
     {
         $token = LoaAccessToken::create([
@@ -420,7 +536,7 @@ class LeaveUpdateTest extends TestCase
             'parent_first_name'   => 'Maria',
             'parent_last_name'    => 'Reyes',
             'parent_full_name'    => 'Maria Reyes',
-            'parent_relationship' => 'Mother',
+            'parent_relationship' => \App\Enums\ParentRelationship::Mother->value,
             'parent_phone'        => '+639171234567',
             'status'              => 'approved',
             'submitted_at'        => now()->subMonth(),

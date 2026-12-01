@@ -95,43 +95,8 @@ class ResubmitController extends Controller
             'parent_phone.regex'           => 'Enter a valid 10-digit Philippine mobile number, e.g. 917-123-4567.',
         ]);
 
-        if ($loa->isExtension()) {
-            $parent = $loa->parentLoa ?: $loa->parentLoa()->first();
-            if (! $parent?->return_date) {
-                return back()->withInput()->withErrors(['return_date' => 'The original leave could not be found.']);
-            }
-            $minReturn = $parent->return_date->copy()->addDay();
-            $maxReturn = $parent->return_date->copy()->addYear();
-            $newReturn = now()->parse($validated['return_date']);
-            if ($newReturn->lt($minReturn) || $newReturn->gt($maxReturn)) {
-                return back()
-                    ->withInput()
-                    ->withErrors(['return_date' => 'The new return date must be after the current leave end and cannot add more than one extra year.']);
-            }
-            $validated['start_date'] = $parent->start_date?->toDateString() ?? $validated['start_date'];
-            $validated['department_id'] = $parent->department_id;
-            $validated['program_id'] = $parent->program_id;
-            $validated['year_level'] = $parent->year_level;
-            $validated['academic_year'] = $parent->academic_year;
-            $validated['semester'] = $parent->semester?->value ?? $validated['semester'];
-        } else {
-            $start = now()->parse($validated['start_date'])->startOfDay();
-            $return = now()->parse($validated['return_date'])->startOfDay();
-
-            // Section 11: Strictly implement minimum LOA duration of one (1) month
-            $minReturn = $start->copy()->addMonth();
-            if ($return->lt($minReturn)) {
-                return back()
-                    ->withInput()
-                    ->withErrors(['return_date' => 'The minimum Leave of Absence period is one (1) month. Please select a valid leave duration.']);
-            }
-
-            $maxReturn = $start->copy()->addYear();
-            if ($return->gt($maxReturn)) {
-                return back()
-                    ->withInput()
-                    ->withErrors(['return_date' => 'The approved leave period cannot exceed one year.']);
-            }
+        if ($dateError = $loa->validateLeavePeriod($validated)) {
+            return back()->withInput()->withErrors(['return_date' => $dateError]);
         }
 
         // Normalize phone: strip leading zero exactly once, then prepend +63

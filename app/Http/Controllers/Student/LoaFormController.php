@@ -146,83 +146,7 @@ class LoaFormController extends Controller
             'parent_phone.regex'           => 'Enter a valid 10-digit Philippine mobile number, e.g. 917-123-4567.',
         ]);
 
-        if ($loa->isUpdate()) {
-            $parent = $loa->parentLoa;
-            if (! $parent?->return_date || ! $parent?->start_date) {
-                return back()->withInput()->withErrors(['return_date' => 'The original leave could not be found.']);
-            }
-
-            $newReturn = now()->parse($validated['return_date'])->startOfDay();
-            $currentReturn = $parent->return_date->copy()->startOfDay();
-            $startDate = $parent->start_date->copy()->startOfDay();
-
-            // Section 5.3: Early return date must be strictly earlier than current expected return date
-            if ($newReturn->gte($currentReturn)) {
-                return back()
-                    ->withInput()
-                    ->withErrors(['return_date' => 'The new return date must be earlier than your current expected return date (' . $parent->return_date->format('F j, Y') . ').']);
-            }
-
-            // Section 11: Minimum Leave of Absence duration is one (1) month from start date
-            $minReturn = $startDate->copy()->addMonth();
-            if ($newReturn->lt($minReturn)) {
-                return back()
-                    ->withInput()
-                    ->withErrors(['return_date' => 'The minimum Leave of Absence period is one (1) month. Please select a valid leave duration.']);
-            }
-
-            $validated['start_date'] = $parent->start_date?->toDateString() ?? $validated['start_date'];
-            $validated['student_id'] = $parent->student_id;
-            $validated['department_id'] = $parent->department_id;
-            $validated['program_id'] = $parent->program_id;
-            $validated['year_level'] = $parent->year_level;
-            $validated['academic_year'] = $parent->academic_year;
-            $validated['semester'] = $parent->semester?->value;
-            $validated['first_name'] = $parent->first_name ?: $loa->first_name;
-            $validated['middle_name'] = $parent->middle_name ?: $loa->middle_name;
-            $validated['last_name'] = $parent->last_name ?: $loa->last_name;
-        } elseif ($loa->isExtension()) {
-            $parent = $loa->parentLoa;
-            if (! $parent?->return_date) {
-                return back()->withInput()->withErrors(['return_date' => 'The original leave could not be found.']);
-            }
-            $minReturn = $parent->return_date->copy()->addMonth();
-            $maxReturn = $parent->start_date?->copy()->addYear() ?? $parent->return_date->copy()->addYear();
-            $newReturn = now()->parse($validated['return_date'])->startOfDay();
-
-            // Section 11: Minimum extension period is one (1) month
-            if ($newReturn->lt($minReturn)) {
-                return back()
-                    ->withInput()
-                    ->withErrors(['return_date' => 'The minimum Leave of Absence period is one (1) month. Please select a valid leave duration.']);
-            }
-
-            // Section 6: Total leave duration cannot exceed one (1) year (12 months)
-            if ($newReturn->gt($maxReturn)) {
-                return back()
-                    ->withInput()
-                    ->withErrors(['return_date' => 'The total Leave of Absence period cannot exceed one (1) year (12 months) from the original start date.']);
-            }
-
-            $usedOtherLeaves = LoaRequest::cumulativeUsedMonths($parent->student_id, $parent->rootLoaId());
-            $proposedMonths = round($parent->start_date->copy()->startOfDay()->floatDiffInMonths($newReturn), 1);
-            if ($usedOtherLeaves + $proposedMonths > 12.0) {
-                return back()
-                    ->withInput()
-                    ->withErrors(['return_date' => 'This extension would exceed the maximum allowable Leave of Absence limit of 12 months across your degree.']);
-            }
-
-            $validated['start_date'] = $parent->start_date?->toDateString() ?? $validated['start_date'];
-            $validated['student_id'] = $parent->student_id;
-            $validated['department_id'] = $parent->department_id;
-            $validated['program_id'] = $parent->program_id;
-            $validated['year_level'] = $parent->year_level;
-            $validated['academic_year'] = $parent->academic_year;
-            $validated['semester'] = $parent->semester?->value;
-            $validated['first_name'] = $parent->first_name ?: $loa->first_name;
-            $validated['middle_name'] = $parent->middle_name ?: $loa->middle_name;
-            $validated['last_name'] = $parent->last_name ?: $loa->last_name;
-        } else {
+        if (! $loa->isUpdate() && ! $loa->isExtension()) {
             $validated = $this->applyOfficialIdentity($validated, $access);
 
             $existing = LoaRequest::query()
@@ -242,39 +166,10 @@ class LoaFormController extends Controller
                     ->withInput()
                     ->withErrors(['student_id' => 'This student number already has an approved leave. Use Extend leave if you need more time.']);
             }
+        }
 
-            $start = now()->parse($validated['start_date'])->startOfDay();
-            $return = now()->parse($validated['return_date'])->startOfDay();
-
-            // Section 11: Strictly implement minimum LOA duration of one (1) month
-            $minReturn = $start->copy()->addMonth();
-            if ($return->lt($minReturn)) {
-                return back()
-                    ->withInput()
-                    ->withErrors(['return_date' => 'The minimum Leave of Absence period is one (1) month. Please select a valid leave duration.']);
-            }
-
-            $maxReturn = $start->copy()->addYear();
-            if ($return->gt($maxReturn)) {
-                return back()
-                    ->withInput()
-                    ->withErrors(['return_date' => 'The approved leave period cannot exceed one year.']);
-            }
-
-            // Section 6: Deduct previously approved LOAs against the 12-month degree allowance
-            $remaining = LoaRequest::remainingAllowableMonths($validated['student_id']);
-            if ($remaining < 1.0) {
-                return back()
-                    ->withInput()
-                    ->withErrors(['return_date' => 'You have reached the maximum allowable Leave of Absence limit of one (1) academic year (12 months).']);
-            }
-
-            $proposedMonths = round($start->floatDiffInMonths($return), 1);
-            if ($proposedMonths > $remaining) {
-                return back()
-                    ->withInput()
-                    ->withErrors(['return_date' => "This leave duration ({$proposedMonths} months) exceeds your remaining allowable LOA balance of {$remaining} months (12 months maximum across all leaves)."]);
-            }
+        if ($dateError = $loa->validateLeavePeriod($validated)) {
+            return back()->withInput()->withErrors(['return_date' => $dateError]);
         }
 
         DB::transaction(function () use ($loa, $validated, $access, $request) {

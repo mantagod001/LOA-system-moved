@@ -78,6 +78,8 @@ return Application::configure(basePath: dirname(__DIR__))
                     || str_ends_with(parse_url($previous, PHP_URL_PATH) ?? '', '/reject')
                     || str_ends_with(parse_url($previous, PHP_URL_PATH) ?? '', '/discontinue')
                     || str_ends_with(parse_url($previous, PHP_URL_PATH) ?? '', '/reopen')
+                    || str_ends_with(parse_url($previous, PHP_URL_PATH) ?? '', '/returned')
+                    || str_ends_with(parse_url($previous, PHP_URL_PATH) ?? '', '/did-not-enroll')
                 ) {
                     $previous = route('staff.pipeline');
                 }

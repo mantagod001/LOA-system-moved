@@ -42,11 +42,7 @@ class IdentityController extends Controller
                 'student_id.required' => 'Please enter your Student ID number.',
             ]);
 
-            $parent = LoaRequest::query()
-                ->where('student_id', $validated['student_id'])
-                ->where('status', 'approved')
-                ->latest('submitted_at')
-                ->first();
+            $parent = LoaRequest::latestApprovedForStudent($validated['student_id']);
 
             if (! $parent) {
                 return back()->withInput()->withErrors([

@@ -1,10 +1,15 @@
-@php $isExtension = $loa->isExtension(); @endphp
+@php
+    $isExtension = $loa->isExtension();
+    $isUpdate = $loa->isUpdate();
+    $isChildFlow = $isExtension || $isUpdate;
+    $parentLoa = $loa->parentLoa;
+@endphp
 @extends('layouts.app')
 
 @section('title', 'Resubmit LOA — ' . $loa->control_number)
 
 @section('content')
-<x-page-shell eyebrow="EVSU-SASO-F-040 · Resubmission" title="{{ $isExtension ? 'Resubmit leave extension' : 'Resubmit Leave of Absence' }}" width="2xl">
+<x-page-shell eyebrow="EVSU-SASO-F-040 · Resubmission" title="{{ $isUpdate ? 'Resubmit Early Return Update' : ($isExtension ? 'Resubmit leave extension' : 'Resubmit Leave of Absence') }}" width="2xl">
     <x-slot:lead>
         Updating your application <strong>{{ $loa->control_number }}</strong> for
         <strong>{{ $loa->full_name }}</strong> · {{ $loa->email }}.
@@ -56,10 +61,10 @@
             </div>
         </div>
 
-        @if ($isExtension)
+        @if ($isChildFlow)
             <div class="rounded-xl border border-maroon-900/10 bg-cream-50 px-4 py-4">
                 <p class="text-sm font-semibold text-maroon-900">From the approved leave</p>
-                <p class="mt-1 text-xs text-maroon-800/70">Department, program, year, and school term stay locked on an extension.</p>
+                <p class="mt-1 text-xs text-maroon-800/70">Department, program, year, and school term stay locked on {{ $isUpdate ? 'an early return update' : 'an extension' }}.</p>
                 <dl class="mt-3 grid gap-3 text-sm sm:grid-cols-2">
                     <div>
                         <dt class="text-maroon-800/60">Department</dt>
@@ -108,30 +113,80 @@
             <input type="hidden" id="year_level_saved" value="{{ old('year_level', $loa->year_level ?? '') }}">
         @endif
 
-        <x-semester-fields :years="$academicYears" :semesters="$semesters" :loa="$loa" :locked="$isExtension" />
+        <x-semester-fields :years="$academicYears" :semesters="$semesters" :loa="$loa" :locked="$isChildFlow" />
 
         <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-            @if ($isExtension)
-                <p class="font-semibold">Extension limit</p>
-                <p class="mt-1 text-amber-900/80">The new return date must be after the current leave end and cannot add more than <strong>one extra year</strong>.</p>
+            @if ($isUpdate && $parentLoa)
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200/70 pb-2 mb-2">
+                    <span class="font-semibold text-amber-950">Early return update</span>
+                    <div class="text-xs font-semibold">
+                        <span class="rounded bg-sky-100 text-sky-900 px-2 py-0.5">Current return: {{ $parentLoa->return_date?->format('M j, Y') ?? '—' }}</span>
+                    </div>
+                </div>
+                <p class="text-amber-900/90">
+                    The revised return date must be earlier than your current return date of <strong>{{ $parentLoa->return_date?->format('F j, Y') ?? '—' }}</strong> and at least <strong>one (1) month</strong> from your original start date ({{ $parentLoa->start_date?->format('F j, Y') }}).
+                </p>
+            @elseif ($isExtension && $parentLoa)
+                @php
+                    $usedMonths = $parentLoa->durationInMonths();
+                    $remainingMonths = \App\Models\LoaRequest::remainingAllowableMonths($parentLoa->student_id, $parentLoa->rootLoaId());
+                @endphp
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200/70 pb-2 mb-2">
+                    <span class="font-semibold text-amber-950">Leave duration status (12 months maximum)</span>
+                    <div class="flex gap-2 text-xs font-semibold">
+                        <span class="rounded bg-amber-200/70 px-2 py-0.5 text-amber-950">Total used: {{ $usedMonths }} {{ $usedMonths == 1 ? 'month' : 'months' }}</span>
+                        <span class="rounded bg-emerald-100 text-emerald-800 px-2 py-0.5">Remaining allowable: {{ $remainingMonths }} {{ $remainingMonths == 1 ? 'month' : 'months' }}</span>
+                    </div>
+                </div>
+                <p class="text-amber-900/90">
+                    Your current leave ends on <strong>{{ $parentLoa->return_date?->format('F j, Y') ?? '—' }}</strong>.
+                    Extensions must be at least <strong>one (1) month</strong> and cannot exceed the <strong>12-month maximum</strong> from your original start date ({{ $parentLoa->start_date?->format('F j, Y') }}).
+                </p>
             @else
-                <p class="font-semibold">One-year leave limit</p>
-                <p class="mt-1 text-amber-900/80">Leave may not exceed <strong>one year</strong> from the start date.</p>
+                @php
+                    $newUsedMonths = \App\Models\LoaRequest::cumulativeUsedMonths((string) ($loa->student_id ?? ''));
+                    $newRemainingMonths = \App\Models\LoaRequest::remainingAllowableMonths((string) ($loa->student_id ?? ''));
+                @endphp
+                @if ($newUsedMonths > 0)
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200/70 pb-2 mb-2">
+                        <span class="font-semibold text-amber-950">Leave duration status (12 months maximum)</span>
+                        <div class="flex gap-2 text-xs font-semibold">
+                            <span class="rounded bg-amber-200/70 px-2 py-0.5 text-amber-950">Previously used: {{ $newUsedMonths }} {{ $newUsedMonths == 1 ? 'month' : 'months' }}</span>
+                            <span class="rounded bg-emerald-100 text-emerald-800 px-2 py-0.5">Remaining allowable: {{ $newRemainingMonths }} {{ $newRemainingMonths == 1 ? 'month' : 'months' }}</span>
+                        </div>
+                    </div>
+                    <p class="mt-1 text-amber-900/80">The minimum Leave of Absence period is <strong>one (1) month</strong> and this request cannot exceed your remaining allowance of <strong>{{ $newRemainingMonths }} {{ $newRemainingMonths == 1 ? 'month' : 'months' }}</strong>.</p>
+                @else
+                    <p class="font-semibold">Leave duration requirements</p>
+                    <p class="mt-1 text-amber-900/80">The minimum Leave of Absence period is <strong>one (1) month</strong> and the maximum allowed duration is <strong>one (1) year (12 months)</strong> from the expected start date.</p>
+                @endif
             @endif
-            <p class="mt-1 font-medium" data-leave-limit-hint>Select a start date to see the latest allowed return date.</p>
+            <p class="mt-1 font-medium" data-leave-limit-hint>Select a start date to see the allowed return date range.</p>
         </div>
         <div class="grid gap-4 sm:grid-cols-2">
             <div>
-                <label for="start_date" class="block text-sm font-medium text-maroon-900">{{ $isExtension ? 'Original start date' : 'Expected start date' }}</label>
+                <label for="start_date" class="block text-sm font-medium text-maroon-900">{{ $isChildFlow ? 'Original start date' : 'Expected start date' }}</label>
                 <input id="start_date" name="start_date" type="date" required data-leave-start value="{{ old('start_date', $loa->start_date?->format('Y-m-d')) }}"
-                       @if ($isExtension) readonly @endif
-                       class="mt-1 w-full rounded-xl border border-maroon-900/15 bg-cream-50 px-3 py-3 text-base outline-none ring-maroon-700 focus:ring-2 {{ $isExtension ? 'text-maroon-900/70' : '' }}">
+                       @if ($isChildFlow) readonly @endif
+                       class="mt-1 w-full rounded-xl border border-maroon-900/15 bg-cream-50 px-3 py-3 text-base outline-none ring-maroon-700 focus:ring-2 {{ $isChildFlow ? 'text-maroon-900/70' : '' }}">
                 @error('start_date') <p class="mt-1 text-sm text-maroon-600">{{ $message }}</p> @enderror
             </div>
             <div>
-                <label for="return_date" class="block text-sm font-medium text-maroon-900">{{ $isExtension ? 'New return date' : 'Expected return date' }}</label>
+                <label for="return_date" class="block text-sm font-medium text-maroon-900">{{ $isUpdate ? 'Revised early return date' : ($isExtension ? 'New return date' : 'Expected return date') }}</label>
                 <input id="return_date" name="return_date" type="date" required data-leave-return
-                       @if ($isExtension && $loa->parentLoa?->return_date) data-leave-extension-from="{{ $loa->parentLoa->return_date->format('Y-m-d') }}" @endif
+                       @if ($isUpdate && $parentLoa?->return_date)
+                           data-leave-update-from="{{ $parentLoa->return_date->format('Y-m-d') }}"
+                           data-leave-update-start="{{ $parentLoa->start_date?->format('Y-m-d') }}"
+                           min="{{ $parentLoa->start_date ? $parentLoa->start_date->copy()->addMonth()->format('Y-m-d') : '' }}"
+                           max="{{ $parentLoa->return_date->copy()->subDay()->format('Y-m-d') }}"
+                       @elseif ($isExtension && $parentLoa?->return_date)
+                           data-leave-extension-from="{{ $parentLoa->return_date->format('Y-m-d') }}"
+                           data-leave-original-start="{{ $parentLoa->start_date?->format('Y-m-d') }}"
+                           min="{{ $parentLoa->return_date->copy()->addMonth()->format('Y-m-d') }}"
+                           max="{{ $parentLoa->start_date ? $parentLoa->start_date->copy()->addYear()->format('Y-m-d') : '' }}"
+                       @elseif (! $isChildFlow && isset($newRemainingMonths) && $newRemainingMonths < 12)
+                           data-leave-remaining-months="{{ $newRemainingMonths }}"
+                       @endif
                        value="{{ old('return_date', $loa->return_date?->format('Y-m-d')) }}"
                        class="mt-1 w-full rounded-xl border border-maroon-900/15 bg-cream-50 px-3 py-3 text-base outline-none ring-maroon-700 focus:ring-2">
                 @error('return_date') <p class="mt-1 text-sm text-maroon-600">{{ $message }}</p> @enderror
@@ -139,7 +194,7 @@
         </div>
 
         <x-reason-grammar
-            :label="$isExtension ? 'Updated reason for extension' : 'Updated reason for leave'"
+            :label="$isUpdate ? 'Updated reason for early return' : ($isExtension ? 'Updated reason for extension' : 'Updated reason for leave')"
             :value="old('reason', $loa->reason)"
             :url="route('student.resubmit.grammar', $token)"
         />
@@ -210,7 +265,7 @@
 
         <button type="submit"
                 class="w-full rounded-xl bg-maroon-800 px-4 py-3.5 text-base font-semibold text-cream-50 hover:bg-maroon-700">
-            {{ $isExtension ? 'Resubmit extension' : 'Resubmit LOA Application' }}
+            {{ $isUpdate ? 'Resubmit Early Return Update' : ($isExtension ? 'Resubmit extension' : 'Resubmit LOA Application') }}
         </button>
     </form>
 </x-page-shell>
