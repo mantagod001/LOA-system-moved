@@ -105,6 +105,57 @@ class LeaveOverdueTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_only_saso_can_mark_returned_and_see_button(): void
+    {
+        $loa = $this->createApprovedLeave(now()->subDay()->toDateString());
+
+        $sameDeptDh = User::factory()->create([
+            'role' => UserRole::DepartmentHead,
+            'department_id' => $this->dcs->id,
+        ]);
+        $cd = User::factory()->create(['role' => UserRole::CampusDirector]);
+        $registrar = User::factory()->create(['role' => UserRole::Registrar]);
+        $guidance = User::factory()->create(['role' => UserRole::Guidance]);
+        $admin = User::factory()->create(['role' => UserRole::Administrator]);
+        $saso = User::factory()->create(['role' => UserRole::SasoOfficer]);
+
+        foreach ([$sameDeptDh, $cd, $registrar, $guidance, $admin] as $otherStaff) {
+            $this->actingAs($otherStaff)
+                ->get(route('staff.loa.show', $loa))
+                ->assertOk()
+                ->assertDontSeeText('Mark student as returned');
+
+            $this->actingAs($otherStaff)
+                ->post(route('staff.loa.returned', $loa))
+                ->assertForbidden();
+        }
+
+        $this->actingAs($saso)
+            ->get(route('staff.loa.show', $loa))
+            ->assertOk()
+            ->assertSeeText('Mark student as returned');
+
+        $this->actingAs($saso)
+            ->post(route('staff.loa.returned', $loa))
+            ->assertRedirect(route('staff.loa.show', $loa));
+
+        $this->assertNotNull($loa->fresh()->returned_at);
+
+        $unreturned = $this->createApprovedLeave(now()->addMonth()->toDateString());
+
+        $this->actingAs($saso)
+            ->get(route('staff.dashboard', ['status' => 'returned']))
+            ->assertOk()
+            ->assertSeeText($loa->control_number)
+            ->assertDontSeeText($unreturned->control_number);
+
+        $this->actingAs($saso)
+            ->get(route('staff.pipeline', ['status' => 'returned']))
+            ->assertOk()
+            ->assertSeeText($loa->control_number)
+            ->assertDontSeeText($unreturned->control_number);
+    }
+
     public function test_student_status_shows_overdue_notice(): void
     {
         $loa = $this->createApprovedLeave(now()->subDay()->toDateString());

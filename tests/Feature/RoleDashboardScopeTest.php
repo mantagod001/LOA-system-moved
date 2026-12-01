@@ -327,7 +327,7 @@ class RoleDashboardScopeTest extends TestCase
             ->assertSeeText('Submitted')
             ->assertSeeText('Rejected')
             ->assertSeeText('Withdrawn / Discontinued')
-            ->assertSeeText('Draft');
+            ->assertDontSeeText('Draft');
     }
 
     /**

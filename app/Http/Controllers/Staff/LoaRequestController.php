@@ -31,7 +31,7 @@ class LoaRequestController extends Controller
         $filterDept   = $request->integer('department_id') ?: null;
         $filterSearch = trim($request->string('search')->toString()) ?: null;
 
-        $validStatuses = ['submitted', 'approved', 'rejected', 'discontinued', 'draft', 'overdue', 'did_not_enroll', 'extension'];
+        $validStatuses = ['submitted', 'approved', 'returned', 'rejected', 'discontinued', 'overdue', 'did_not_enroll', 'extension'];
         if ($filterStatus && ! in_array($filterStatus, $validStatuses, true)) {
             $filterStatus = null;
         }

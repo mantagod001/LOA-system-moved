@@ -168,8 +168,23 @@
                         Extensions must be at least <strong>one (1) month</strong> and cannot exceed the <strong>12-month maximum</strong> from your original start date ({{ $parentLoa->start_date?->format('F j, Y') }}).
                     </p>
                 @else
-                    <p class="font-semibold">Leave duration requirements</p>
-                    <p class="mt-1 text-amber-900/80">The minimum Leave of Absence period is <strong>one (1) month</strong> and the maximum allowed duration is <strong>one (1) year (12 months)</strong> from the expected start date.</p>
+                    @php
+                        $newUsedMonths = \App\Models\LoaRequest::cumulativeUsedMonths((string) ($loa->student_id ?? ''));
+                        $newRemainingMonths = \App\Models\LoaRequest::remainingAllowableMonths((string) ($loa->student_id ?? ''));
+                    @endphp
+                    @if ($newUsedMonths > 0)
+                        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200/70 pb-2 mb-2">
+                            <span class="font-semibold text-amber-950">Leave duration status (12 months maximum)</span>
+                            <div class="flex gap-2 text-xs font-semibold">
+                                <span class="rounded bg-amber-200/70 px-2 py-0.5 text-amber-950">Previously used: {{ $newUsedMonths }} {{ $newUsedMonths == 1 ? 'month' : 'months' }}</span>
+                                <span class="rounded bg-emerald-100 text-emerald-800 px-2 py-0.5">Remaining allowable: {{ $newRemainingMonths }} {{ $newRemainingMonths == 1 ? 'month' : 'months' }}</span>
+                            </div>
+                        </div>
+                        <p class="mt-1 text-amber-900/80">The minimum Leave of Absence period is <strong>one (1) month</strong> and this request cannot exceed your remaining allowance of <strong>{{ $newRemainingMonths }} {{ $newRemainingMonths == 1 ? 'month' : 'months' }}</strong>.</p>
+                    @else
+                        <p class="font-semibold">Leave duration requirements</p>
+                        <p class="mt-1 text-amber-900/80">The minimum Leave of Absence period is <strong>one (1) month</strong> and the maximum allowed duration is <strong>one (1) year (12 months)</strong> from the expected start date.</p>
+                    @endif
                 @endif
                 <p class="mt-1 font-medium" data-leave-limit-hint>Select a start date to see the allowed return date range.</p>
             </div>
@@ -196,6 +211,8 @@
                             data-leave-original-start="{{ $parentLoa->start_date?->format('Y-m-d') }}"
                             min="{{ $parentLoa->return_date->copy()->addMonth()->format('Y-m-d') }}"
                             max="{{ $parentLoa->start_date ? $parentLoa->start_date->copy()->addYear()->format('Y-m-d') : '' }}"
+                        @elseif (! $isChildFlow && isset($newRemainingMonths) && $newRemainingMonths < 12)
+                            data-leave-remaining-months="{{ $newRemainingMonths }}"
                         @endif
                         value="{{ old('return_date', $loa->return_date?->format('Y-m-d')) }}"
                         class="mt-1 w-full rounded-xl border border-maroon-900/15 bg-cream-50 px-3 py-3 text-base outline-none ring-maroon-700 focus:ring-2 @error('return_date') border-red-400 bg-red-50 @enderror">

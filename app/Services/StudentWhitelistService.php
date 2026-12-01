@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Program;
 use App\Models\StudentWhitelist;
 use App\Support\PersonName;
 use App\Support\StudentId;
@@ -310,6 +311,8 @@ class StudentWhitelistService
             ];
         }
 
+        $prog = $student->program ? $this->resolveProgram($student->program) : null;
+
         return [
             'found' => true,
             'student_id' => $student->student_id,
@@ -317,8 +320,81 @@ class StudentWhitelistService
             'first_name' => $student->first_name,
             'middle_name' => $student->middle_name,
             'last_name' => $student->last_name,
+            'program' => $student->program,
+            'department_id' => $prog?->department_id,
+            'program_id' => $prog?->id,
             'message' => 'Student found on the official list.',
         ];
+    }
+
+    /**
+     * Match a free-form program/course string (code, full name, or combined label) to a Program record.
+     */
+    public function resolveProgram(?string $rawProgram): ?Program
+    {
+        $needle = trim((string) $rawProgram);
+        if ($needle === '') {
+            return null;
+        }
+
+        $lower = strtolower($needle);
+        $programs = Program::query()->get();
+
+        // 1. Exact code or exact full name
+        if ($exact = $programs->first(fn (Program $p) => strtolower($p->code) === $lower || strtolower($p->name) === $lower)) {
+            return $exact;
+        }
+
+        // 2. Prefix before " — " or " - " (e.g., "BSIT — Bachelor of Science...")
+        if (preg_match('/^([A-Za-z0-9\-]+)\s*(?:—|-)\s*/u', $needle, $m)) {
+            $prefixLower = strtolower(trim($m[1]));
+            if ($byPrefix = $programs->first(fn (Program $p) => strtolower($p->code) === $prefixLower)) {
+                return $byPrefix;
+            }
+        }
+
+        // 3. Longest program code matching as a distinct word/token (e.g., "BSED-MATH 3rd", "BSIT 2nd Year")
+        $sortedByCodeLen = $programs->sortByDesc(fn (Program $p) => strlen($p->code));
+        foreach ($sortedByCodeLen as $program) {
+            $pattern = '/(?<![A-Za-z0-9])' . preg_quote($program->code, '/') . '(?![A-Za-z0-9])/i';
+            if (preg_match($pattern, $needle)) {
+                return $program;
+            }
+        }
+
+        // 4. Program name without trailing parenthetical acronym (e.g., "Bachelor of Science in Information Technology")
+        foreach ($programs as $program) {
+            $baseName = strtolower(trim((string) preg_replace('/\s*\([^)]+\)\s*$/', '', $program->name)));
+            if ($baseName !== '' && ($lower === $baseName || str_contains($lower, $baseName) || str_contains($baseName, $lower))) {
+                return $program;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Infer a canonical year_level string (e.g., "BSIT-3rd") when year digits appear in the raw program text.
+     */
+    public function inferYearLevel(?string $rawProgram, Program $program): ?string
+    {
+        $needle = trim((string) $rawProgram);
+        if ($needle === '') {
+            return null;
+        }
+
+        if (preg_match('/\b(1st|2nd|3rd|4th)\b/i', $needle, $m)) {
+            return $program->code . '-' . strtolower($m[1]);
+        }
+
+        if (preg_match('/(?:^|[\s\-])([1-4])(?:\s*year|\s*[A-Za-z]?\b)/i', $needle, $m)) {
+            $map = ['1' => '1st', '2' => '2nd', '3' => '3rd', '4' => '4th'];
+            if (isset($map[$m[1]])) {
+                return $program->code . '-' . $map[$m[1]];
+            }
+        }
+
+        return null;
     }
 
     /**

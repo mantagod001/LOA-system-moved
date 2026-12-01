@@ -1,10 +1,17 @@
+@php
+    $usedMonths = \App\Models\LoaRequest::cumulativeUsedMonths((string) ($loa->student_id ?? ''));
+    $remainingMonths = \App\Models\LoaRequest::remainingAllowableMonths((string) ($loa->student_id ?? ''));
+    $requestTypeLabel = $loa->isUpdate()
+        ? 'early return update'
+        : ($loa->isExtension() ? 'Leave of Absence extension' : 'Leave of Absence request');
+@endphp
 Your Leave of Absence has been APPROVED — EVSU Ormoc Campus
 
 Control Number: {{ $loa->control_number }}
 
 Dear {{ $loa->full_name }},
 
-Your Leave of Absence request has been APPROVED by all required offices.
+Your {{ $requestTypeLabel }} has been APPROVED by all required offices.
 Required approval stages have been completed:
 
 @foreach ($loa->timelineStages() as $stage)
@@ -14,9 +21,11 @@ Required approval stages have been completed:
 
 LEAVE DETAILS
 -------------
-Leave period : {{ $loa->start_date?->format('M j, Y') }} to {{ $loa->return_date?->format('M j, Y') }}
-Program      : {{ $loa->program?->name ?? '—' }}
-Department   : {{ $loa->department?->name ?? '—' }}
+Leave period        : {{ $loa->start_date?->format('M j, Y') }} to {{ $loa->return_date?->format('M j, Y') }} ({{ $loa->durationLabel() }})
+Total LOA used      : {{ $usedMonths }} {{ $usedMonths == 1 ? 'month' : 'months' }} (of 12 months maximum)
+Remaining allowance : {{ $remainingMonths }} {{ $remainingMonths == 1 ? 'month' : 'months' }} remaining
+Program             : {{ $loa->program?->name ?? '—' }}
+Department          : {{ $loa->department?->name ?? '—' }}
 
 NEXT STEPS
 ----------

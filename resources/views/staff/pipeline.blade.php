@@ -109,12 +109,11 @@
                 <option value="">All Statuses</option>
                 <option value="submitted"    {{ $filterStatus === 'submitted'    ? 'selected' : '' }}>Under Review</option>
                 <option value="approved"     {{ $filterStatus === 'approved'     ? 'selected' : '' }}>Approved</option>
-                <option value="rejected"     {{ $filterStatus === 'rejected'     ? 'selected' : '' }}>Rejected</option>
-                <option value="extension"    {{ $filterStatus === 'extension'    ? 'selected' : '' }}>Extension Leaves</option>
-                <option value="discontinued" {{ $filterStatus === 'discontinued' ? 'selected' : '' }}>Discontinued</option>
+                <option value="returned"     {{ $filterStatus === 'returned'     ? 'selected' : '' }}>Returned</option>
                 <option value="overdue"      {{ $filterStatus === 'overdue'      ? 'selected' : '' }}>Exceeded leave</option>
-                <option value="did_not_enroll" {{ $filterStatus === 'did_not_enroll' ? 'selected' : '' }}>Did not enroll</option>
-                <option value="draft"        {{ $filterStatus === 'draft'        ? 'selected' : '' }}>Draft</option>
+                <option value="rejected"     {{ $filterStatus === 'rejected'     ? 'selected' : '' }}>Rejected</option>
+                <option value="discontinued" {{ $filterStatus === 'discontinued' ? 'selected' : '' }}>Discontinued</option>
+                <option value="extension"    {{ $filterStatus === 'extension'    ? 'selected' : '' }}>Extension Leaves</option>
             </select>
         </div>
 
@@ -146,8 +145,8 @@
                 @if ($filterStatus)
                     @php
                         $statusLabels = [
-                            'submitted' => 'Under Review', 'approved' => 'Approved',
-                            'rejected' => 'Rejected', 'extension' => 'Extension Leaves', 'discontinued' => 'Discontinued', 'overdue' => 'Exceeded leave', 'did_not_enroll' => 'Did not enroll', 'draft' => 'Draft',
+                            'submitted' => 'Under Review', 'approved' => 'Approved', 'returned' => 'Returned',
+                            'rejected' => 'Rejected', 'extension' => 'Extension Leaves', 'discontinued' => 'Discontinued', 'overdue' => 'Exceeded leave',
                         ];
                     @endphp
                     <span class="rounded-full bg-maroon-100 px-3 py-1 text-xs font-semibold text-maroon-800">
@@ -231,6 +230,12 @@
                                     <div class="mt-0.5">
                                         <span class="rounded-full border border-indigo-300 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-800">
                                             Extension
+                                        </span>
+                                    </div>
+                                @elseif ($loa->isUpdate())
+                                    <div class="mt-0.5">
+                                        <span class="rounded-full border border-sky-300 bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-800">
+                                            Early Return
                                         </span>
                                     </div>
                                 @endif

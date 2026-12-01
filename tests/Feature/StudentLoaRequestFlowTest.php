@@ -689,6 +689,189 @@ class StudentLoaRequestFlowTest extends TestCase
         $extFormRes->assertSee('type="hidden" name="student_id" value="2024-55555"', false);
     }
 
+    public function test_returned_student_can_file_subsequent_loa_and_tracks_remaining_allowance(): void
+    {
+        Mail::fake();
+        $this->seed();
+
+        $department = Department::query()->where('code', 'DCS')->firstOrFail();
+        $program    = Program::query()->where('code', 'BSIT')->firstOrFail();
+
+        $this->listStudent('returnee@gmail.com', '2024-7777', 'Elena', '', 'Ramos');
+
+        // Create first approved 2-month LOA and mark student as returned
+        $t1 = LoaAccessToken::create([
+            'student_id'   => '2024-7777',
+            'full_name'    => 'Elena Ramos',
+            'first_name'   => 'Elena',
+            'last_name'    => 'Ramos',
+            'email'        => 'returnee@gmail.com',
+            'token_hash'   => hash('sha256', \Illuminate\Support\Str::random(40)),
+            'expires_at'   => now()->subDay(),
+            'used_at'      => now()->subMonths(2),
+            'otp_verified' => true,
+        ]);
+
+        $start1 = now()->subMonths(4)->startOfDay();
+        LoaRequest::create([
+            'loa_access_token_id'    => $t1->id,
+            'control_number'         => 'EVSU-OC-LOA-2026-7771',
+            'student_id'             => '2024-7777',
+            'first_name'             => 'Elena',
+            'last_name'              => 'Ramos',
+            'full_name'              => 'Elena Ramos',
+            'email'                  => 'returnee@gmail.com',
+            'department_id'          => $department->id,
+            'program_id'             => $program->id,
+            'year_level'             => 'BSIT-2nd',
+            'academic_year'          => '2026-2027',
+            'semester'               => 'first',
+            'start_date'             => $start1->toDateString(),
+            'return_date'            => $start1->copy()->addMonths(2)->toDateString(),
+            'reason'                 => 'First 2-month leave.',
+            'parent_full_name'       => 'Rosa Ramos',
+            'parent_relationship'    => 'Mother',
+            'parent_phone'           => '+639171234567',
+            'status'                 => 'approved',
+            'submitted_at'           => $start1,
+            'dept_head_status'       => \App\Enums\ApprovalStageStatus::Approved,
+            'saso_status'            => \App\Enums\ApprovalStageStatus::Approved,
+            'campus_director_status' => \App\Enums\ApprovalStageStatus::Approved,
+            'returned_at'            => $start1->copy()->addMonths(2),
+        ]);
+
+        // After returning, student can start a new LOA request
+        $this->post(route('student.identity.store'), [
+            'student_id' => '2024-7777',
+            'first_name' => 'Elena',
+            'last_name'  => 'Ramos',
+        ])->assertRedirect(route('student.identity.email'));
+
+        [$t2, $plain2] = LoaAccessToken::issueForEmail('returnee@gmail.com', [
+            'student_id' => '2024-7777',
+            'first_name' => 'Elena',
+            'last_name'  => 'Ramos',
+        ], '127.0.0.1');
+        $t2->update(['otp_verified' => true]);
+
+        // New form displays remaining 10 months allowance
+        $this->get(route('student.form.show', $plain2))
+            ->assertOk()
+            ->assertSee('Previously used: 2 months')
+            ->assertSee('Remaining allowable: 10 months')
+            ->assertSee('data-leave-remaining-months="10"', false);
+
+        // Attempting 11 months (> remaining 10 months) is blocked
+        $start2 = now()->addDays(5)->startOfDay();
+        $this->post(route('student.form.store', $plain2), [
+            'student_id'          => '2024-7777',
+            'first_name'          => 'Elena',
+            'last_name'           => 'Ramos',
+            'department_id'       => $department->id,
+            'program_id'          => $program->id,
+            'year_level'          => 'BSIT-2nd',
+            'academic_year'       => '2026-2027',
+            'semester'            => 'second',
+            'start_date'          => $start2->toDateString(),
+            'return_date'         => $start2->copy()->addMonths(11)->toDateString(),
+            'reason'              => 'Applying for too long.',
+            'parent_first_name'   => 'Rosa',
+            'parent_last_name'    => 'Ramos',
+            'parent_relationship' => 'mother',
+            'parent_phone'        => '917-123-4567',
+        ])->assertSessionHasErrors(['return_date']);
+
+        // Submitting valid 2-month LOA succeeds
+        $this->post(route('student.form.store', $plain2), [
+            'student_id'          => '2024-7777',
+            'first_name'          => 'Elena',
+            'last_name'           => 'Ramos',
+            'department_id'       => $department->id,
+            'program_id'          => $program->id,
+            'year_level'          => 'BSIT-2nd',
+            'academic_year'       => '2026-2027',
+            'semester'            => 'second',
+            'start_date'          => $start2->toDateString(),
+            'return_date'         => $start2->copy()->addMonths(2)->toDateString(),
+            'reason'              => 'Second 2-month medical leave.',
+            'parent_first_name'   => 'Rosa',
+            'parent_last_name'    => 'Ramos',
+            'parent_relationship' => 'mother',
+            'parent_phone'        => '917-123-4567',
+        ])->assertRedirect(route('student.form.submitted', $plain2));
+
+        $loa2 = LoaRequest::query()->where('loa_access_token_id', $t2->id)->firstOrFail();
+
+        $dh   = User::factory()->create(['role' => \App\Enums\UserRole::DepartmentHead, 'department_id' => $department->id]);
+        $saso = User::factory()->create(['role' => \App\Enums\UserRole::SasoOfficer]);
+        $cd   = User::factory()->create(['role' => \App\Enums\UserRole::CampusDirector]);
+
+        $this->actingAs($dh)->post(route('staff.loa.approve', $loa2))->assertRedirect();
+        $this->actingAs($saso)->post(route('staff.loa.approve', $loa2))->assertRedirect();
+        $this->actingAs($cd)->post(route('staff.loa.approve', $loa2))->assertRedirect();
+
+        $this->assertEquals(4.0, LoaRequest::cumulativeUsedMonths('2024-7777'));
+        $this->assertEquals(8.0, LoaRequest::remainingAllowableMonths('2024-7777'));
+
+        // Approval email includes 4 months used and 8 months remaining
+        Mail::assertSent(\App\Mail\LoaApprovedMail::class, function ($mail) use ($loa2) {
+            return $mail->loa->is($loa2)
+                && $mail->hasTo('returnee@gmail.com');
+        });
+
+        $renderedMail = (new \App\Mail\LoaApprovedMail($loa2->fresh()))->render();
+        $this->assertStringContainsString('4 months', $renderedMail);
+        $this->assertStringContainsString('8 months remaining', $renderedMail);
+
+        // Staff detail and dashboard show used and remaining balance
+        $this->actingAs($saso)
+            ->get(route('staff.loa.show', $loa2))
+            ->assertOk()
+            ->assertSee('Used: 4 mos')
+            ->assertSee('Remaining: 8 mos');
+
+        $this->actingAs($saso)
+            ->get(route('staff.dashboard'))
+            ->assertOk()
+            ->assertSee('8 mos remaining');
+    }
+
+    public function test_form_prefills_department_program_and_year_level_from_whitelist(): void
+    {
+        $this->seed();
+
+        $dte = Department::query()->where('code', 'DTE')->firstOrFail();
+        $bsedMath = Program::query()->where('code', 'BSED-MATH')->firstOrFail();
+
+        StudentWhitelist::query()->create([
+            'student_id' => '2024-8888',
+            'first_name' => 'Marco',
+            'middle_name' => 'Luis',
+            'last_name'  => 'Santos',
+            'program'    => 'BSED-MATH 3rd Year',
+            'email'      => 'marco@gmail.com',
+        ]);
+
+        [$tokenRecord, $plainToken] = LoaAccessToken::issueForEmail('marco@gmail.com', [
+            'student_id' => '2024-8888',
+            'first_name' => 'Marco',
+            'last_name'  => 'Santos',
+        ], '127.0.0.1');
+        $tokenRecord->update(['otp_verified' => true]);
+
+        $response = $this->get(route('student.form.show', $plainToken));
+        $response->assertOk();
+        $response->assertSee('data-selected-program="' . $bsedMath->id . '"', false);
+        $response->assertSee('id="year_level_saved" value="BSED-MATH-3rd"', false);
+
+        $this->assertDatabaseHas('loa_requests', [
+            'loa_access_token_id' => $tokenRecord->id,
+            'department_id'       => $dte->id,
+            'program_id'          => $bsedMath->id,
+            'year_level'          => 'BSED-MATH-3rd',
+        ]);
+    }
+
     private function listStudent(string $email, string $studentId, string $first, string $middle, string $last): void
     {
         StudentWhitelist::query()->create([

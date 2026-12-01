@@ -14,6 +14,7 @@ use App\Models\LoaAccessToken;
 use App\Models\LoaRequest;
 use App\Models\Program;
 use App\Models\StudentWhitelist;
+use App\Services\StudentWhitelistService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -44,12 +45,13 @@ class LoaFormController extends Controller
             return $request;
         }
 
-        if (! $request->isExtension()) {
+        if (! $request->isExtension() && ! $request->isUpdate()) {
             $this->prefillFromOfficialList($request, $access);
         }
 
         $request->load(['parentLoa', 'department', 'program']);
         $officialPrefill = ! $request->isExtension()
+            && ! $request->isUpdate()
             && (filled($request->student_id)
                 ? (bool) StudentWhitelist::findByStudentId($request->student_id)
                 : (bool) StudentWhitelist::findByEmail($access->email));
@@ -258,6 +260,21 @@ class LoaFormController extends Controller
                     ->withInput()
                     ->withErrors(['return_date' => 'The approved leave period cannot exceed one year.']);
             }
+
+            // Section 6: Deduct previously approved LOAs against the 12-month degree allowance
+            $remaining = LoaRequest::remainingAllowableMonths($validated['student_id']);
+            if ($remaining < 1.0) {
+                return back()
+                    ->withInput()
+                    ->withErrors(['return_date' => 'You have reached the maximum allowable Leave of Absence limit of one (1) academic year (12 months).']);
+            }
+
+            $proposedMonths = round($start->floatDiffInMonths($return), 1);
+            if ($proposedMonths > $remaining) {
+                return back()
+                    ->withInput()
+                    ->withErrors(['return_date' => "This leave duration ({$proposedMonths} months) exceeds your remaining allowable LOA balance of {$remaining} months (12 months maximum across all leaves)."]);
+            }
         }
 
         DB::transaction(function () use ($loa, $validated, $access, $request) {
@@ -461,10 +478,18 @@ class LoaFormController extends Controller
             'middle_name' => $loa->middle_name ?: $access->middle_name,
             'last_name' => $loa->last_name ?: $access->last_name,
             'full_name' => $loa->full_name ?: $access->full_name,
+            'department_id' => $loa->department_id,
+            'program_id' => $loa->program_id,
+            'year_level' => $loa->year_level,
         ];
         $this->mergeOfficialIdentity($attrs, $access);
 
-        if (($attrs['student_id'] ?? '') === ($loa->student_id ?: '')) {
+        $changed = ($attrs['student_id'] ?? '') !== ($loa->student_id ?: '')
+            || ($attrs['department_id'] ?? null) !== $loa->department_id
+            || ($attrs['program_id'] ?? null) !== $loa->program_id
+            || ($attrs['year_level'] ?? null) !== $loa->year_level;
+
+        if (! $changed) {
             return;
         }
 
@@ -491,13 +516,18 @@ class LoaFormController extends Controller
         $attrs['full_name'] = $official->name;
 
         if (! empty($official->program) && empty($attrs['program_id'])) {
-            $prog = Program::query()
-                ->whereRaw('LOWER(code) = ?', [strtolower(trim($official->program))])
-                ->orWhereRaw('LOWER(name) = ?', [strtolower(trim($official->program))])
-                ->first();
+            $whitelistService = app(StudentWhitelistService::class);
+            $prog = $whitelistService->resolveProgram($official->program);
             if ($prog) {
                 $attrs['program_id'] = $prog->id;
                 $attrs['department_id'] = $prog->department_id;
+
+                if (empty($attrs['year_level'])) {
+                    $inferredYear = $whitelistService->inferYearLevel($official->program, $prog);
+                    if ($inferredYear !== null) {
+                        $attrs['year_level'] = $inferredYear;
+                    }
+                }
             }
         }
     }

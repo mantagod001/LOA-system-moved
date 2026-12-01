@@ -504,13 +504,27 @@ if (leaveStart && leaveReturn) {
         const minValue = toLocalIso(min);
 
         const max = parseLocal(leaveStart.value);
-        max.setFullYear(max.getFullYear() + 1);
+        const remainingAttr = leaveReturn.getAttribute('data-leave-remaining-months');
+        const remainingMonths = remainingAttr !== null ? parseFloat(remainingAttr) : 12;
+        if (!Number.isNaN(remainingMonths) && remainingMonths > 0 && remainingMonths < 12) {
+            const wholeMonths = Math.floor(remainingMonths);
+            const extraDays = Math.round((remainingMonths - wholeMonths) * 30);
+            max.setMonth(max.getMonth() + wholeMonths);
+            if (extraDays > 0) {
+                max.setDate(max.getDate() + extraDays);
+            }
+        } else {
+            max.setFullYear(max.getFullYear() + 1);
+        }
         const maxValue = toLocalIso(max);
 
         leaveReturn.min = minValue;
         leaveReturn.max = maxValue;
         if (leaveHint) {
-            leaveHint.textContent = `Allowed return date: between ${formatHint(min)} (minimum 1 month) and ${formatHint(max)} (maximum 1 year).`;
+            const capLabel = !Number.isNaN(remainingMonths) && remainingMonths < 12
+                ? `remaining ${remainingMonths} ${remainingMonths === 1 ? 'month' : 'months'} allowance`
+                : 'maximum 1 year';
+            leaveHint.textContent = `Allowed return date: between ${formatHint(min)} (minimum 1 month) and ${formatHint(max)} (${capLabel}).`;
         }
         if (leaveReturn.value && leaveReturn.value > maxValue) {
             leaveReturn.value = maxValue;

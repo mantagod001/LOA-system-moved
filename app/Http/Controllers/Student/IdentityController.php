@@ -143,6 +143,14 @@ class IdentityController extends Controller
                 ->withErrors(['student_id' => "You already have an active LOA request in progress under control number {$active->control_number}."]);
         }
 
+        // Section 6: Ensure student still has remaining allowable LOA duration (< 12 months used)
+        $remaining = LoaRequest::remainingAllowableMonths($official->student_id);
+        if ($remaining < 1.0) {
+            return back()
+                ->withInput()
+                ->withErrors(['student_id' => 'You have reached the maximum allowable Leave of Absence limit of one (1) academic year (12 months).']);
+        }
+
         $request->session()->put('verified_student', [
             'student_id'  => $official->student_id,
             'first_name'  => $official->first_name,

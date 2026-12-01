@@ -31,13 +31,20 @@
                     <tr><td style="padding:20px 32px 0;"><hr style="border:none;border-top:1px solid #f6ebe6;"></td></tr>
 
                     {{-- Message --}}
+                    @php
+                        $usedMonths = \App\Models\LoaRequest::cumulativeUsedMonths((string) ($loa->student_id ?? ''));
+                        $remainingMonths = \App\Models\LoaRequest::remainingAllowableMonths((string) ($loa->student_id ?? ''));
+                        $requestTypeLabel = $loa->isUpdate()
+                            ? 'early return update'
+                            : ($loa->isExtension() ? 'Leave of Absence extension' : 'Leave of Absence request');
+                    @endphp
                     <tr>
                         <td style="padding:20px 32px 0;">
                             <p style="margin:0 0 12px;font-size:15px;line-height:1.7;color:#2b070d;">
                                 Dear <strong>{{ $loa->full_name }}</strong>,
                             </p>
                             <p style="margin:0 0 12px;font-size:15px;line-height:1.7;color:#2b070d;">
-                                Your {{ $loa->isExtension() ? 'Leave of Absence extension' : 'Leave of Absence request' }} has been <strong style="color:#047857;">approved</strong> by all required offices.
+                                Your {{ $requestTypeLabel }} has been <strong style="color:#047857;">approved</strong> by all required offices.
                                 All approval stages have been completed.
                             </p>
                         </td>
@@ -87,7 +94,16 @@
                                     <td style="padding:5px 0;font-size:13px;color:#8a1c30;width:38%;vertical-align:top;">Leave period</td>
                                     <td style="padding:5px 0;font-size:13px;color:#2b070d;font-weight:600;">
                                         {{ $loa->start_date?->format('M j, Y') }} &mdash; {{ $loa->return_date?->format('M j, Y') }}
+                                        ({{ $loa->durationLabel() }})
                                     </td>
+                                </tr>
+                                <tr>
+                                    <td style="padding:5px 0;font-size:13px;color:#8a1c30;vertical-align:top;">Total LOA used</td>
+                                    <td style="padding:5px 0;font-size:13px;color:#2b070d;font-weight:600;">{{ $usedMonths }} {{ $usedMonths == 1 ? 'month' : 'months' }} (out of 12 months max)</td>
+                                </tr>
+                                <tr>
+                                    <td style="padding:5px 0;font-size:13px;color:#8a1c30;vertical-align:top;">Remaining allowance</td>
+                                    <td style="padding:5px 0;font-size:13px;color:#047857;font-weight:700;">{{ $remainingMonths }} {{ $remainingMonths == 1 ? 'month' : 'months' }} remaining</td>
                                 </tr>
                                 <tr>
                                     <td style="padding:5px 0;font-size:13px;color:#8a1c30;vertical-align:top;">Program</td>

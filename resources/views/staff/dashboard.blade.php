@@ -4,78 +4,147 @@
 @section('title', 'Dashboard Overview')
 
 @section('content')
-    <div class="grid grid-cols-1 gap-4 mb-6 md:grid-cols-3">
-        <div class="rounded-2xl border border-maroon-900/10 bg-white p-6 shadow-sm">
-            <p class="text-xs font-semibold uppercase tracking-wider text-maroon-900/60">Total Applications</p>
-            <p class="mt-2 text-4xl font-bold tracking-tight text-maroon-950">{{ $stats['total'] }}</p>
-            <p class="mt-1 text-xs text-maroon-900/50">In your current scope</p>
+    {{-- ── Role & Action Banner ────────────────────────────────────────────── --}}
+    <div class="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-maroon-900/10 bg-white px-5 py-4 shadow-sm">
+        <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-maroon-900/50">Active Role</p>
+            <p class="mt-0.5 text-lg font-bold text-maroon-900">
+                {{ $stats['activeRole'] }}
+                @if (optional($user->department)->name)
+                    <span class="font-normal text-maroon-900/50">· {{ $user->department->name }}</span>
+                @endif
+            </p>
         </div>
-        <div class="rounded-2xl border border-maroon-900/10 bg-white p-6 shadow-sm">
-            <p class="text-xs font-semibold uppercase tracking-wider text-maroon-900/60">Exceeded leaves</p>
-            <p class="mt-2 text-4xl font-bold tracking-tight {{ $stats['overdue'] > 0 ? 'text-red-700' : 'text-maroon-950' }}">{{ $stats['overdue'] }}</p>
-            <p class="mt-1 text-xs text-maroon-900/50">Approved leave end date has passed. Not an enrollment check.</p>
-        </div>
-        <div class="rounded-2xl border border-maroon-900/10 bg-white p-6 shadow-sm">
-            <p class="text-xs font-semibold uppercase tracking-wider text-maroon-900/60">Active Role</p>
-            <p class="mt-2 text-3xl font-bold tracking-tight text-maroon-700">{{ $stats['activeRole'] }}</p>
-            @if (optional($user->department)->name)
-                <p class="mt-1 text-xs text-maroon-900/50">{{ $user->department->name }}</p>
+        <div class="flex flex-wrap items-center gap-2">
+            @if (($stats['awaitingMyAction'] ?? 0) > 0)
+                <a href="{{ route('staff.pipeline', ['status' => 'submitted']) }}"
+                   class="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-amber-600">
+                    <span>⏳</span>
+                    <span>{{ $stats['awaitingMyAction'] }} awaiting your approval</span>
+                </a>
             @endif
+            <a href="{{ route('staff.pipeline') }}"
+               class="inline-flex items-center rounded-xl border border-maroon-900/15 bg-cream-50 px-3.5 py-2 text-xs font-semibold text-maroon-900 hover:bg-cream-100">
+                Open Pipeline &rarr;
+            </a>
         </div>
     </div>
 
-    {{-- ── Filters ─────────────────────────────────────────────────────────── --}}
-    <form method="GET" action="{{ route('staff.dashboard') }}"
-          class="mb-5 flex flex-wrap items-end gap-3 rounded-2xl border border-maroon-900/10 bg-white px-5 py-4 shadow-sm">
+    {{-- ── Clickable KPI Cards ─────────────────────────────────────────────── --}}
+    <div class="grid grid-cols-1 gap-4 mb-6 sm:grid-cols-2 lg:grid-cols-4">
+        <a href="{{ route('staff.dashboard') }}"
+           class="group rounded-2xl border {{ empty($filterStatus) ? 'border-maroon-800/30 ring-1 ring-maroon-800/10' : 'border-maroon-900/10' }} bg-white p-5 shadow-sm transition hover:border-maroon-700/40">
+            <p class="text-xs font-semibold uppercase tracking-wider text-maroon-900/60">Total Applications</p>
+            <p class="mt-2 text-3xl font-bold tracking-tight text-maroon-950">{{ $stats['total'] }}</p>
+            <p class="mt-1 text-xs text-maroon-900/50">In your current scope</p>
+        </a>
 
-        <div class="flex-1 min-w-[180px]">
-            <label for="dash-search" class="block text-xs font-semibold uppercase tracking-wider text-maroon-900/50 mb-1">Search</label>
-            <input id="dash-search" type="text" name="search" value="{{ $filterSearch }}"
-                   placeholder="Name, Student ID, or Control No."
-                   class="w-full rounded-lg border border-maroon-900/15 bg-cream-50 px-3 py-2 text-sm text-maroon-950 placeholder-maroon-900/30 focus:outline-none focus:ring-2 focus:ring-maroon-700">
-        </div>
-
-        <div>
-            <label for="dash-status" class="block text-xs font-semibold uppercase tracking-wider text-maroon-900/50 mb-1">Status</label>
-            <select id="dash-status" name="status"
-                    class="rounded-lg border border-maroon-900/15 bg-cream-50 px-3 py-2 text-sm text-maroon-950 focus:outline-none focus:ring-2 focus:ring-maroon-700">
-                <option value="">All Statuses</option>
-                <option value="submitted"    {{ $filterStatus === 'submitted'    ? 'selected' : '' }}>Under Review</option>
-                <option value="approved"     {{ $filterStatus === 'approved'     ? 'selected' : '' }}>Approved</option>
-                <option value="rejected"     {{ $filterStatus === 'rejected'     ? 'selected' : '' }}>Rejected</option>
-                <option value="discontinued" {{ $filterStatus === 'discontinued' ? 'selected' : '' }}>Discontinued</option>
-                <option value="overdue"      {{ $filterStatus === 'overdue'      ? 'selected' : '' }}>Exceeded leave</option>
-                <option value="did_not_enroll" {{ $filterStatus === 'did_not_enroll' ? 'selected' : '' }}>Did not enroll</option>
-                <option value="draft"        {{ $filterStatus === 'draft'        ? 'selected' : '' }}>Draft</option>
-            </select>
-        </div>
-
-        <div class="flex gap-2">
-            <button type="submit"
-                    class="rounded-lg bg-maroon-800 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-maroon-700">
-                Apply
-            </button>
-            @if ($filterSearch || $filterStatus)
-                <a href="{{ route('staff.dashboard') }}"
-                   class="rounded-lg border border-maroon-900/20 bg-white px-4 py-2 text-sm font-semibold text-maroon-700 hover:bg-maroon-50">
-                    Clear
-                </a>
-            @endif
-        </div>
-
-        @if ($filterSearch || $filterStatus)
-            <div class="flex w-full flex-wrap items-center gap-2 border-t border-maroon-900/8 pt-3">
-                <span class="text-xs text-maroon-900/50">Showing {{ $loas->total() }} result{{ $loas->total() !== 1 ? 's' : '' }}</span>
-                @if ($filterSearch)
-                    <span class="rounded-full bg-maroon-100 px-3 py-1 text-xs font-semibold text-maroon-800">"{{ $filterSearch }}"</span>
+        <a href="{{ route('staff.dashboard', ['status' => 'submitted']) }}"
+           class="group rounded-2xl border {{ $filterStatus === 'submitted' ? 'border-amber-500 ring-1 ring-amber-400/40' : 'border-maroon-900/10' }} bg-white p-5 shadow-sm transition hover:border-amber-400">
+            <p class="text-xs font-semibold uppercase tracking-wider text-maroon-900/60">Under Review</p>
+            <p class="mt-2 text-3xl font-bold tracking-tight text-amber-700">{{ $stats['submitted'] }}</p>
+            <p class="mt-1 text-xs text-maroon-900/50">
+                @if (($stats['awaitingMyAction'] ?? 0) > 0)
+                    <span class="font-semibold text-amber-800">{{ $stats['awaitingMyAction'] }} waiting on you</span>
+                @else
+                    Active review queue
                 @endif
-                @if ($filterStatus)
-                    @php $statusLabels = ['submitted'=>'Under Review','approved'=>'Approved','rejected'=>'Rejected','discontinued'=>'Discontinued','overdue'=>'Exceeded leave','did_not_enroll'=>'Did not enroll']; @endphp
-                    <span class="rounded-full bg-maroon-100 px-3 py-1 text-xs font-semibold text-maroon-800">{{ $statusLabels[$filterStatus] ?? ucfirst($filterStatus) }}</span>
+            </p>
+        </a>
+
+        <a href="{{ route('staff.dashboard', ['status' => 'approved']) }}"
+           class="group rounded-2xl border {{ $filterStatus === 'approved' ? 'border-emerald-600 ring-1 ring-emerald-400/40' : 'border-maroon-900/10' }} bg-white p-5 shadow-sm transition hover:border-emerald-500">
+            <p class="text-xs font-semibold uppercase tracking-wider text-maroon-900/60">Approved / Returned</p>
+            <p class="mt-2 text-3xl font-bold tracking-tight text-emerald-700">
+                {{ $stats['approved'] }}
+                <span class="text-sm font-semibold text-maroon-900/45">/ {{ $stats['returned'] }} ret.</span>
+            </p>
+            <p class="mt-1 text-xs text-maroon-900/50">Completed approvals &amp; returns</p>
+        </a>
+
+        <a href="{{ route('staff.dashboard', ['status' => 'overdue']) }}"
+           class="group rounded-2xl border {{ $filterStatus === 'overdue' ? 'border-red-500 ring-1 ring-red-400/40' : 'border-maroon-900/10' }} bg-white p-5 shadow-sm transition hover:border-red-400">
+            <p class="text-xs font-semibold uppercase tracking-wider text-maroon-900/60">Exceeded leaves</p>
+            <p class="mt-2 text-3xl font-bold tracking-tight {{ $stats['overdue'] > 0 ? 'text-red-700' : 'text-maroon-950' }}">{{ $stats['overdue'] }}</p>
+            <p class="mt-1 text-xs text-maroon-900/50">Return date passed without return</p>
+        </a>
+    </div>
+
+    {{-- ── Quick Status Pills + Search & Filter Bar ────────────────────────── --}}
+    <div class="mb-5 rounded-2xl border border-maroon-900/10 bg-white px-5 py-4 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center gap-1.5">
+            @php
+                $quickFilters = [
+                    ''             => 'All',
+                    'submitted'    => 'Under Review',
+                    'approved'     => 'Approved',
+                    'returned'     => 'Returned',
+                    'overdue'      => 'Exceeded leave',
+                    'rejected'     => 'Rejected',
+                    'discontinued' => 'Discontinued',
+                ];
+            @endphp
+            @foreach ($quickFilters as $val => $label)
+                @php
+                    $isActive = (string) ($filterStatus ?? '') === $val;
+                    $pillUrl = route('staff.dashboard', array_filter(['status' => $val ?: null, 'search' => $filterSearch]));
+                @endphp
+                <a href="{{ $pillUrl }}"
+                   class="rounded-full px-3 py-1 text-xs font-semibold transition {{ $isActive ? 'bg-maroon-800 text-white shadow-sm' : 'border border-maroon-900/15 bg-cream-50 text-maroon-900 hover:bg-cream-100' }}">
+                    {{ $label }}
+                </a>
+            @endforeach
+        </div>
+
+        <form method="GET" action="{{ route('staff.dashboard') }}" class="flex flex-wrap items-end gap-3 pt-1">
+            <div class="flex-1 min-w-[200px]">
+                <label for="dash-search" class="block text-xs font-semibold uppercase tracking-wider text-maroon-900/50 mb-1">Search</label>
+                <input id="dash-search" type="text" name="search" value="{{ $filterSearch }}"
+                       placeholder="Name, Student ID, or Control No."
+                       class="w-full rounded-lg border border-maroon-900/15 bg-cream-50 px-3 py-2 text-sm text-maroon-950 placeholder-maroon-900/30 focus:outline-none focus:ring-2 focus:ring-maroon-700">
+            </div>
+
+            <div>
+                <label for="dash-status" class="block text-xs font-semibold uppercase tracking-wider text-maroon-900/50 mb-1">Status</label>
+                <select id="dash-status" name="status"
+                        class="rounded-lg border border-maroon-900/15 bg-cream-50 px-3 py-2 text-sm text-maroon-950 focus:outline-none focus:ring-2 focus:ring-maroon-700">
+                    <option value="">All Statuses</option>
+                    <option value="submitted"    {{ $filterStatus === 'submitted'    ? 'selected' : '' }}>Under Review</option>
+                    <option value="approved"     {{ $filterStatus === 'approved'     ? 'selected' : '' }}>Approved</option>
+                    <option value="returned"     {{ $filterStatus === 'returned'     ? 'selected' : '' }}>Returned</option>
+                    <option value="overdue"      {{ $filterStatus === 'overdue'      ? 'selected' : '' }}>Exceeded leave</option>
+                    <option value="rejected"     {{ $filterStatus === 'rejected'     ? 'selected' : '' }}>Rejected</option>
+                    <option value="discontinued" {{ $filterStatus === 'discontinued' ? 'selected' : '' }}>Discontinued</option>
+                </select>
+            </div>
+
+            <div class="flex gap-2">
+                <button type="submit"
+                        class="rounded-lg bg-maroon-800 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-maroon-700">
+                    Apply
+                </button>
+                @if ($filterSearch || $filterStatus)
+                    <a href="{{ route('staff.dashboard') }}"
+                       class="rounded-lg border border-maroon-900/20 bg-white px-4 py-2 text-sm font-semibold text-maroon-700 hover:bg-maroon-50">
+                        Clear
+                    </a>
                 @endif
             </div>
-        @endif
-    </form>
+
+            @if ($filterSearch || $filterStatus)
+                <div class="flex w-full flex-wrap items-center gap-2 border-t border-maroon-900/8 pt-3">
+                    <span class="text-xs text-maroon-900/50">Showing {{ $loas->total() }} result{{ $loas->total() !== 1 ? 's' : '' }}</span>
+                    @if ($filterSearch)
+                        <span class="rounded-full bg-maroon-100 px-3 py-1 text-xs font-semibold text-maroon-800">"{{ $filterSearch }}"</span>
+                    @endif
+                    @if ($filterStatus)
+                        @php $statusLabels = ['submitted'=>'Under Review','approved'=>'Approved','returned'=>'Returned','rejected'=>'Rejected','discontinued'=>'Discontinued','overdue'=>'Exceeded leave','did_not_enroll'=>'Did not enroll']; @endphp
+                        <span class="rounded-full bg-maroon-100 px-3 py-1 text-xs font-semibold text-maroon-800">{{ $statusLabels[$filterStatus] ?? ucfirst($filterStatus) }}</span>
+                    @endif
+                </div>
+            @endif
+        </form>
+    </div>
 
     @if ($overdueLoas->isNotEmpty())
         <div class="mb-6 rounded-2xl border border-red-200 bg-red-50/70 p-5 shadow-sm">
@@ -153,13 +222,26 @@
                                 @endif
                                 @if ($loa->isExtension())
                                     <div class="mt-0.5"><span class="rounded-full border border-indigo-300 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-800">Extension</span></div>
+                                @elseif ($loa->isUpdate())
+                                    <div class="mt-0.5"><span class="rounded-full border border-sky-300 bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-800">Early Return</span></div>
                                 @endif
                             </td>
                             <td class="whitespace-nowrap px-4 py-3 text-sm text-maroon-900/85 sm:px-6">{{ optional($loa->start_date)->toFormattedDateString() ?? '—' }}</td>
-                            <td class="whitespace-nowrap px-4 py-3 text-sm text-maroon-900/85 sm:px-6">{{ optional($loa->return_date)->toFormattedDateString() ?? '—' }}</td>
+                            <td class="whitespace-nowrap px-4 py-3 text-sm sm:px-6 {{ $loa->isOverdue() ? 'font-semibold text-red-700' : 'text-maroon-900/85' }}">
+                                {{ optional($loa->return_date)->toFormattedDateString() ?? '—' }}
+                                @if ($loa->start_date && $loa->return_date)
+                                    <div class="text-xs font-normal text-maroon-900/50">{{ $loa->durationLabel() }}</div>
+                                @endif
+                            </td>
                             <td class="whitespace-nowrap px-4 py-3 text-sm sm:px-6">
                                 <div class="flex flex-col gap-1">
                                     <span class="{{ $loa->statusBadgeClasses() }}">{{ $loa->statusLabel() }}</span>
+                                    @if ($loa->status === 'approved' && $loa->student_id)
+                                        @php $rowRem = \App\Models\LoaRequest::remainingAllowableMonths($loa->student_id); @endphp
+                                        <span class="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-800" title="Remaining allowable LOA months out of 12">
+                                            {{ $rowRem }} {{ $rowRem == 1 ? 'mo' : 'mos' }} remaining
+                                        </span>
+                                    @endif
                                     @if ($loa->isOverdue())
                                         <span class="border border-red-600 text-white bg-red-600 rounded-full px-3 py-1 text-xs font-medium">Exceeded leave</span>
                                     @elseif ($loa->didNotEnroll())

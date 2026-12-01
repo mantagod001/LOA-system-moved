@@ -281,6 +281,8 @@ class LoaRequest extends Model
     public function scopeBlockingNewRequest($query)
     {
         return $query
+            ->withoutSuperseded()
+            ->whereNull('returned_at')
             ->whereNotIn('status', ['rejected', 'discontinued'])
             ->where(function ($q) {
                 $q->where('status', '!=', 'draft')
@@ -368,6 +370,10 @@ class LoaRequest extends Model
 
         if ($status === 'overdue') {
             return $query->overdue();
+        }
+
+        if ($status === 'returned') {
+            return $query->whereNotNull('returned_at');
         }
 
         if ($status === 'did_not_enroll') {
@@ -949,15 +955,7 @@ class LoaRequest extends Model
             return false;
         }
 
-        return match ($user->role) {
-            UserRole::SasoOfficer,
-            UserRole::CampusDirector,
-            UserRole::Registrar,
-            UserRole::Guidance => true,
-            UserRole::DepartmentHead => $user->department_id
-                && (int) $user->department_id === (int) $this->department_id,
-            default => false,
-        };
+        return $user->role->is(UserRole::SasoOfficer);
     }
 
     public function markReturned(User $user): void
@@ -1145,7 +1143,9 @@ class LoaRequest extends Model
         $email = strtolower($email);
 
         return static::query()
+            ->withoutSuperseded()
             ->where('status', 'approved')
+            ->whereNull('returned_at')
             ->where(function ($q) use ($studentId, $email) {
                 $q->where('student_id', $studentId)
                     ->orWhereRaw('LOWER(email) = ?', [$email]);
@@ -1168,13 +1168,7 @@ class LoaRequest extends Model
     {
         return static::query()
             ->where('student_id', $studentId)
-            ->whereNotIn('status', ['rejected', 'discontinued'])
-            ->where(function ($q) {
-                $q->where('status', '!=', 'draft')
-                    ->orWhereHas('accessToken', function ($token) {
-                        $token->where('expires_at', '>', now())->whereNull('used_at');
-                    });
-            })
+            ->blockingNewRequest()
             ->latest('id')
             ->first();
     }
