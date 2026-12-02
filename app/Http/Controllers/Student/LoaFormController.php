@@ -410,18 +410,27 @@ class LoaFormController extends Controller
         $attrs['last_name'] = $official->last_name;
         $attrs['full_name'] = $official->name;
 
-        if (! empty($official->program) && empty($attrs['program_id'])) {
+        if (! empty($official->program) && (empty($attrs['program_id']) || empty($attrs['department_id']))) {
             $whitelistService = app(StudentWhitelistService::class);
             $prog = $whitelistService->resolveProgram($official->program);
             if ($prog) {
-                $attrs['program_id'] = $prog->id;
-                $attrs['department_id'] = $prog->department_id;
+                if (empty($attrs['program_id'])) {
+                    $attrs['program_id'] = $prog->id;
+                }
+                if (empty($attrs['department_id'])) {
+                    $attrs['department_id'] = $prog->department_id;
+                }
 
                 if (empty($attrs['year_level'])) {
                     $inferredYear = $whitelistService->inferYearLevel($official->program, $prog);
                     if ($inferredYear !== null) {
                         $attrs['year_level'] = $inferredYear;
                     }
+                }
+            } elseif (empty($attrs['department_id'])) {
+                $dept = $whitelistService->resolveDepartment($official->program);
+                if ($dept) {
+                    $attrs['department_id'] = $dept->id;
                 }
             }
         }

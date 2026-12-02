@@ -10,7 +10,8 @@ use setasign\Fpdi\Tcpdf\Fpdi;
 
 class CertificateOfReturnPdfGenerator
 {
-    private const FONT = 'helvetica';
+    /** FreeSans — Helvetica-equivalent sans TrueType font with full UTF-8/Unicode glyph coverage (Ñ/ñ, dashes, symbols) */
+    private const FONT = 'freesans';
 
     private const PAGE_WIDTH_MM  = 210.0;
     private const PAGE_HEIGHT_MM = 297.0;
@@ -29,6 +30,7 @@ class CertificateOfReturnPdfGenerator
 
         // A4 Portrait (210mm × 297mm) matching EVSU_Certificate_of_Return_from_LOA_with_Logo.pdf
         $pdf = new Fpdi('P', 'mm', 'A4', true, 'UTF-8', false);
+        $pdf->setFontSubsetting(true);
         $pdf->setPrintHeader(false);
         $pdf->setPrintFooter(false);
         $pdf->SetAutoPageBreak(false);
@@ -65,7 +67,7 @@ class CertificateOfReturnPdfGenerator
 
         // 2. Student Name — 10pt Bold (underline baseline 125.0mm)
         $pdf->SetFont(self::FONT, 'B', 10);
-        $this->placeFitMm($pdf, $colX, 120.7, strtoupper($loa->full_name ?? ''), $maxColWidthMm, 10, 8);
+        $this->placeFitMm($pdf, $colX, 120.7, mb_strtoupper($loa->full_name ?? '', 'UTF-8'), $maxColWidthMm, 10, 8);
 
         // 3. Student ID — 9.5pt Regular (underline baseline 134.0mm)
         $pdf->SetFont(self::FONT, '', 9.5);
@@ -104,7 +106,7 @@ class CertificateOfReturnPdfGenerator
             ?? ($loa->returnedByActor && $loa->returnedByActor->role === UserRole::SasoOfficer ? $loa->returnedByActor : null)
             ?? User::query()->where('role', UserRole::SasoOfficer)->first();
 
-        $sasoHeadName = strtoupper($sasoOfficer?->name ?? 'DIONISIO CECELIO');
+        $sasoHeadName = mb_strtoupper($sasoOfficer?->name ?? 'DIONISIO CECELIO', 'UTF-8');
 
         // Cover preprinted name placeholder cleanly (centered around 105mm, baseline ~223.7mm)
         $pdf->SetFillColor(255, 255, 255);

@@ -100,12 +100,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const yearSaved        = document.getElementById('year_level_saved');
 
     if (departmentFilter && programSelect && programsJson) {
-        const programs        = JSON.parse(programsJson.textContent || '[]');
-        const selectedProgram = programSelect.dataset.selectedProgram || '';
-        const savedYear       = yearSaved ? yearSaved.value : '';
+        const programs = JSON.parse(programsJson.textContent || '[]');
 
         const fillYears = (programCode) => {
             if (!yearSelect) return;
+            const savedYear = yearSaved ? yearSaved.value : '';
             yearSelect.innerHTML = '';
             if (!programCode) {
                 yearSelect.append(new Option('Select program first', ''));
@@ -125,6 +124,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const fillPrograms = () => {
             const departmentId = departmentFilter.value;
+            const selectedProgram = programSelect.dataset.selectedProgram || '';
             const matches = programs.filter(
                 (p) => String(p.department_id) === String(departmentId)
             );
@@ -222,6 +222,18 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (middle) middle.value = data.middle_name || '';
                     if (last) last.value = data.last_name || '';
                     setNamesLocked(true);
+
+                    if (departmentFilter && data.department_id && !departmentFilter.value) {
+                        if (programSelect && data.program_id) {
+                            programSelect.dataset.selectedProgram = String(data.program_id);
+                        }
+                        if (yearSaved && data.year_level && !yearSaved.value) {
+                            yearSaved.value = data.year_level;
+                        }
+                        departmentFilter.value = String(data.department_id);
+                        departmentFilter.dispatchEvent(new Event('change'));
+                    }
+
                     if (statusEl) statusEl.textContent = 'Name filled from the official student list.';
                 })
                 .catch(() => {

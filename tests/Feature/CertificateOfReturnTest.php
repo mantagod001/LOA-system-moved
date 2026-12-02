@@ -144,6 +144,29 @@ class CertificateOfReturnTest extends TestCase
             ]));
     }
 
+    public function test_loa_and_certificate_pdfs_embed_unicode_fonts_for_enye_and_special_chars(): void
+    {
+        $loa = $this->createApprovedLeave('2021-0999', 'enye@evsu.edu.ph');
+        $saso = User::factory()->create(['role' => UserRole::SasoOfficer, 'name' => 'Engr. José Muñoz-Peña']);
+        $loa->update([
+            'first_name'  => 'Niña',
+            'last_name'   => 'Peña-Cañete',
+            'full_name'   => 'Niña Peña-Cañete',
+            'reason'      => "Medical & financial support — need ₱5,000 allowance for José's recovery.",
+            'returned_at' => now(),
+            'returned_by' => $saso->id,
+        ]);
+
+        $loaPdf = (new \App\Services\LoaPdfGenerator())->generate($loa->fresh());
+        $certPdf = (new CertificateOfReturnPdfGenerator())->generate($loa->fresh());
+
+        $this->assertStringStartsWith('%PDF-', $loaPdf);
+        $this->assertStringContainsString('ToUnicode', $loaPdf);
+
+        $this->assertStringStartsWith('%PDF-', $certPdf);
+        $this->assertStringContainsString('ToUnicode', $certPdf);
+    }
+
     private function createApprovedLeave(string $studentId, string $email): LoaRequest
     {
         $token = LoaAccessToken::create([

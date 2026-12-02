@@ -13,8 +13,8 @@ class LoaPdfGenerator
      * Template size: Letter 8.50" × 11.00"
      */
 
-    /** Times New Roman — TCPDF 6 built-in core font name */
-    private const FONT      = 'times';
+    /** FreeSerif — Times-equivalent serif TrueType font with full UTF-8/Unicode glyph coverage (Ñ/ñ, accents, symbols) */
+    private const FONT      = 'freeserif';
     private const FONT_SIZE = 11;
 
     /** inch → mm */
@@ -38,6 +38,7 @@ class LoaPdfGenerator
 
         // TCPDF 6 via FPDI — Letter, Portrait, mm, Unicode, UTF-8
         $pdf = new Fpdi('P', 'mm', 'LETTER', true, 'UTF-8', false);
+        $pdf->setFontSubsetting(true);
 
         $pdf->setPrintHeader(false);
         $pdf->setPrintFooter(false);
@@ -186,13 +187,18 @@ class LoaPdfGenerator
      */
     private function wrapText(string $text, int $maxChars): array
     {
-        $words = explode(' ', $text);
+        $normalized = trim((string) preg_replace('/\s+/u', ' ', $text));
+        if ($normalized === '') {
+            return [];
+        }
+
+        $words = explode(' ', $normalized);
         $lines = [];
         $line  = '';
 
         foreach ($words as $word) {
             $test = $line === '' ? $word : $line . ' ' . $word;
-            if (strlen($test) <= $maxChars) {
+            if (mb_strlen($test, 'UTF-8') <= $maxChars) {
                 $line = $test;
             } else {
                 if ($line !== '') {

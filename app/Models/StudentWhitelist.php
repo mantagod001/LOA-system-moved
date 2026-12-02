@@ -42,15 +42,15 @@ class StudentWhitelist extends Model
             return null;
         }
 
-        $inputLast = strtolower(trim($lastName));
-        $dbLast = strtolower(trim($record->last_name));
+        $inputLast = mb_strtolower(trim($lastName), 'UTF-8');
+        $dbLast = mb_strtolower(trim($record->last_name), 'UTF-8');
 
         if ($inputLast !== $dbLast) {
             return null;
         }
 
-        $inputFirst = strtolower(trim($firstName));
-        $dbFirst = strtolower(trim($record->first_name));
+        $inputFirst = mb_strtolower(trim($firstName), 'UTF-8');
+        $dbFirst = mb_strtolower(trim($record->first_name), 'UTF-8');
 
         if ($inputFirst !== $dbFirst && ! str_contains($dbFirst, $inputFirst) && ! str_contains($inputFirst, $dbFirst)) {
             return null;

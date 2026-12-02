@@ -120,7 +120,7 @@
         </div>
     </footer>
     @unless (file_exists(public_path('build/manifest.json')) || file_exists(public_path('hot')))
-        <script src="{{ asset('js/ui.js') }}"></script>
+        <script src="{{ asset('js/ui.js') }}?v={{ filemtime(public_path('js/ui.js')) }}"></script>
     @endunless
 </body>
 </html>

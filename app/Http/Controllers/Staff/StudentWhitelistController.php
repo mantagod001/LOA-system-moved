@@ -45,6 +45,8 @@ class StudentWhitelistController extends Controller
 
         return response()->streamDownload(function () use ($students): void {
             $out = fopen('php://output', 'w');
+            // UTF-8 BOM so Microsoft Excel opens ñ / Ñ and accents properly
+            fwrite($out, "\xEF\xBB\xBF");
             fputcsv($out, ['student_id', 'last_name', 'first_name', 'middle_name', 'gender', 'program', 'email', 'contact_number']);
             foreach ($students as $student) {
                 fputcsv($out, [
@@ -59,7 +61,7 @@ class StudentWhitelistController extends Controller
                 ]);
             }
             fclose($out);
-        }, 'student-list.csv', ['Content-Type' => 'text/csv']);
+        }, 'student-list.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     public function storeManual(Request $request): RedirectResponse
@@ -122,10 +124,10 @@ class StudentWhitelistController extends Controller
         $this->authorizeSaso();
 
         $request->validate([
-            'csv' => ['required', 'file', 'extensions:csv,txt,xlsx', 'max:5120'],
+            'csv' => ['required', 'file', 'extensions:csv,txt,xlsx,xls', 'max:5120'],
         ], [
             'csv.required' => 'Please choose a file to upload.',
-            'csv.extensions' => 'Please upload an Excel Workbook or a CSV file.',
+            'csv.extensions' => 'Please upload an Excel Workbook (.xlsx) or a CSV file.',
         ]);
 
         $this->forgetPreview();
@@ -134,6 +136,12 @@ class StudentWhitelistController extends Controller
             $summary = $service->preview($request->file('csv'));
         } catch (InvalidArgumentException $e) {
             return back()->withErrors(['csv' => $e->getMessage()]);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return back()->withErrors([
+                'csv' => 'The uploaded Excel/CSV file could not be read. Try saving it as a standard Excel Workbook (.xlsx) or CSV UTF-8 (.csv).',
+            ]);
         }
 
         $file = $request->file('csv');
@@ -173,10 +181,10 @@ class StudentWhitelistController extends Controller
 
         if ($request->hasFile('csv')) {
             $request->validate([
-                'csv' => ['required', 'file', 'extensions:csv,txt,xlsx', 'max:5120'],
+                'csv' => ['required', 'file', 'extensions:csv,txt,xlsx,xls', 'max:5120'],
             ], [
                 'csv.required' => 'Please choose a file to upload.',
-                'csv.extensions' => 'Please upload an Excel Workbook or a CSV file.',
+                'csv.extensions' => 'Please upload an Excel Workbook (.xlsx) or a CSV file.',
             ]);
 
             return $this->finishImport($service, $request->file('csv'));
@@ -217,6 +225,15 @@ class StudentWhitelistController extends Controller
             return redirect()
                 ->route('staff.students.index')
                 ->withErrors(['csv' => $e->getMessage()]);
+        } catch (\Throwable $e) {
+            report($e);
+            $this->forgetPreview();
+
+            return redirect()
+                ->route('staff.students.index')
+                ->withErrors([
+                    'csv' => 'The uploaded Excel/CSV file could not be imported. Try saving it as a standard Excel Workbook (.xlsx) or CSV UTF-8 (.csv).',
+                ]);
         }
 
         $this->forgetPreview();

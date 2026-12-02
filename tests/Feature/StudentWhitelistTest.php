@@ -360,8 +360,10 @@ class StudentWhitelistTest extends TestCase
         $export = $this->actingAs($saso)
             ->get(route('staff.students.export', ['q' => 'Juan']));
         $export->assertOk();
-        $this->assertStringContainsString('juan@evsu.edu.ph', $export->streamedContent());
-        $this->assertStringNotContainsString('2021-0002', $export->streamedContent());
+        $csvOut = $export->streamedContent();
+        $this->assertStringStartsWith("\xEF\xBB\xBF", $csvOut);
+        $this->assertStringContainsString('juan@evsu.edu.ph', $csvOut);
+        $this->assertStringNotContainsString('2021-0002', $csvOut);
 
         $csv = implode("\n", [
             'student_id,first_name,middle_name,last_name,email',
@@ -403,6 +405,150 @@ class StudentWhitelistTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_saso_upload_supports_enye_special_chars_windows1252_csv_and_xlsx_quirks(): void
+    {
+        $this->seed();
+        $saso = User::factory()->create(['role' => UserRole::SasoOfficer]);
+
+        // 1. Excel-style Windows-1252 semicolon CSV with Ñ/ñ and no middle_name column
+        $utf8Csv = "Student ID;First Name;Last Name;Program\n2021-7001;José;Peña-Muñoz;BSIT\n";
+        $win1252Csv = mb_convert_encoding($utf8Csv, 'Windows-1252', 'UTF-8');
+
+        $this->actingAs($saso)
+            ->post(route('staff.students.store'), [
+                'csv' => $this->csvFile($win1252Csv, 'excel_win1252.csv'),
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('status');
+
+        $this->assertDatabaseHas('student_whitelist', [
+            'student_id' => '2021-7001',
+            'first_name' => 'José',
+            'last_name'  => 'Peña-Muñoz',
+            'program'    => 'BSIT',
+        ]);
+
+        // Case-insensitive identity match handles Ñ / ñ
+        $this->assertNotNull(StudentWhitelist::matchStudentRecord('2021-7001', 'JOSÉ', 'PEÑA-MUÑOZ'));
+
+        // 2. XLSX with sheet2.xml target via workbook.xml.rels, missing cell r= refs, sharedStrings with <rPh>, and Ñ/ñ
+        $this->actingAs($saso)
+            ->post(route('staff.students.store'), [
+                'csv' => $this->xlsxCustomSheetFile(),
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('status');
+
+        $this->assertDatabaseHas('student_whitelist', [
+            'student_id' => '2021-7002',
+            'first_name' => "Ma. Niña",
+            'last_name'  => "O'Brien-Cañete",
+            'program'    => 'BSED',
+        ]);
+
+        // 3. Binary .xls gets a clear validation error instead of a 500 exception
+        $binaryXls = UploadedFile::fake()->createWithContent('legacy.xls', "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1fake");
+        $this->actingAs($saso)
+            ->from(route('staff.students.index'))
+            ->post(route('staff.students.preview'), ['csv' => $binaryXls])
+            ->assertSessionHasErrors('csv');
+    }
+
+    public function test_uploaded_non_bsit_programs_resolve_and_prefill_department_and_program(): void
+    {
+        Mail::fake();
+        $this->seed();
+        $saso = User::factory()->create(['role' => UserRole::SasoOfficer]);
+
+        $csv = implode("\n", [
+            'student_id,first_name,last_name,program',
+            '2021-8001,Elena,Ramos,Bachelor of Secondary Education major in Mathematics',
+            '2021-8002,Marco,Santos,BIT Electronics 2nd Year',
+            '2021-8003,Carla,Diaz,BSED Science',
+            '2021-8004,Antoñita,Carmiña,Bachloer of Scient in Elementary Education',
+            '2021-8005,Sanji,Vinsmoke,Bachelor of Science in Hopsitality Management',
+            '2021-8006,Zoro,Roronoa,Bachelor of Scient in Industrial Technology',
+        ]);
+
+        $this->actingAs($saso)
+            ->post(route('staff.students.store'), ['csv' => $this->csvFile($csv, 'multi-programs.csv')])
+            ->assertRedirect()
+            ->assertSessionHas('status');
+
+        $bsedMath = Program::query()->where('code', 'BSED-MATH')->firstOrFail();
+        $bitEt    = Program::query()->where('code', 'BIT-ET')->firstOrFail();
+        $bsedSci  = Program::query()->where('code', 'BSED-SCI')->firstOrFail();
+        $beed     = Program::query()->where('code', 'BEED')->firstOrFail();
+        $bshm     = Program::query()->where('code', 'BSHM')->firstOrFail();
+        $dit      = Department::query()->where('code', 'DIT')->firstOrFail();
+
+        $this->getJson('/api/students/lookup/2021-8001')
+            ->assertOk()
+            ->assertJson([
+                'found'         => true,
+                'department_id' => $bsedMath->department_id,
+                'program_id'    => $bsedMath->id,
+            ]);
+
+        $this->getJson('/api/students/lookup/2021-8002')
+            ->assertOk()
+            ->assertJson([
+                'found'         => true,
+                'department_id' => $bitEt->department_id,
+                'program_id'    => $bitEt->id,
+                'year_level'    => 'BIT-ET-2nd',
+            ]);
+
+        $this->getJson('/api/students/lookup/2021-8003')
+            ->assertOk()
+            ->assertJson([
+                'found'         => true,
+                'department_id' => $bsedSci->department_id,
+                'program_id'    => $bsedSci->id,
+            ]);
+
+        $this->getJson('/api/students/lookup/2021-8004')
+            ->assertOk()
+            ->assertJson([
+                'found'         => true,
+                'department_id' => $beed->department_id,
+                'program_id'    => $beed->id,
+            ]);
+
+        $this->getJson('/api/students/lookup/2021-8005')
+            ->assertOk()
+            ->assertJson([
+                'found'         => true,
+                'department_id' => $bshm->department_id,
+                'program_id'    => $bshm->id,
+            ]);
+
+        $this->getJson('/api/students/lookup/2021-8006')
+            ->assertOk()
+            ->assertJson([
+                'found'         => true,
+                'department_id' => $dit->id,
+                'program_id'    => null,
+            ]);
+
+        $token = $this->issueFormToken('elena@evsu.edu.ph', '2021-8001');
+        $this->get(route('student.form.show', $token))
+            ->assertOk()
+            ->assertSee('value="'.$bsedMath->department_id.'" selected', false)
+            ->assertSee('data-selected-program="'.$bsedMath->id.'"', false);
+
+        $token2 = $this->issueFormToken('antonita@evsu.edu.ph', '2021-8004');
+        $this->get(route('student.form.show', $token2))
+            ->assertOk()
+            ->assertSee('value="'.$beed->department_id.'" selected', false)
+            ->assertSee('data-selected-program="'.$beed->id.'"', false);
+
+        $token3 = $this->issueFormToken('zoro@evsu.edu.ph', '2021-8006');
+        $this->get(route('student.form.show', $token3))
+            ->assertOk()
+            ->assertSee('value="'.$dit->id.'" selected', false);
+    }
+
     private function csvFile(string $contents, string $name = 'students.csv'): UploadedFile
     {
         return UploadedFile::fake()->createWithContent($name, $contents);
@@ -441,6 +587,39 @@ class StudentWhitelistTest extends TestCase
         $zip->close();
 
         return new UploadedFile($path, 'students.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', null, true);
+    }
+
+    private function xlsxCustomSheetFile(): UploadedFile
+    {
+        $path = sys_get_temp_dir().DIRECTORY_SEPARATOR.'students-custom-'.uniqid().'.xlsx';
+        $zip = new \ZipArchive();
+        $zip->open($path, \ZipArchive::CREATE | \ZipArchive::OVERWRITE);
+        $zip->addFromString('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+<Default Extension="xml" ContentType="application/xml"/>
+</Types>');
+        $zip->addFromString('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<sheets><sheet name="Students" sheetId="2" r:id="rId9"/></sheets>
+</workbook>');
+        $zip->addFromString('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>
+</Relationships>');
+        $zip->addFromString('xl/sharedStrings.xml', '<?xml version="1.0" encoding="UTF-8"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<si><t>Ma. Niña</t><rPh sb="0" eb="2"><t>ignored</t></rPh></si>
+<si><t>O&#39;Brien-Cañete</t></si>
+</sst>');
+        $zip->addFromString('xl/worksheets/sheet2.xml', '<?xml version="1.0" encoding="UTF-8"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>
+<row r="1"><c t="inlineStr"><is><t>Student ID</t></is></c><c t="inlineStr"><is><t>First Name</t></is></c><c t="inlineStr"><is><t>Last Name</t></is></c><c t="inlineStr"><is><t>Program</t></is></c></row>
+<row r="2"><c t="inlineStr"><is><t>2021-7002</t></is></c><c t="s"><v>0</v></c><c t="s"><v>1</v></c><c t="inlineStr"><is><t>BSED</t></is></c></row>
+</sheetData></worksheet>');
+        $zip->close();
+
+        return new UploadedFile($path, 'students-custom.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', null, true);
     }
 
     private function issueFormToken(string $email = 'juan@evsu.edu.ph', string $studentId = '2021-0001'): string

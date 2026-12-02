@@ -19,7 +19,7 @@
             @csrf
             <div class="min-w-[16rem] flex-1">
                 <label for="csv" class="mb-1 block text-xs font-semibold uppercase tracking-wider text-maroon-900/50">Choose Excel / CSV file</label>
-                <input id="csv" name="csv" type="file" accept=".csv,.xlsx" required
+                <input id="csv" name="csv" type="file" accept=".csv,.xlsx,.xls" required
                        class="w-full rounded-lg border border-maroon-900/15 bg-cream-50 px-3 py-2 text-sm text-maroon-950 file:mr-3 file:rounded-md file:border-0 file:bg-maroon-800 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-cream-50">
                 @error('csv') <p class="mt-1 text-sm text-maroon-600">{{ $message }}</p> @enderror
             </div>
