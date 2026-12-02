@@ -95,12 +95,7 @@ class CertificateOfReturnPdfGenerator
         }
         $this->placeFitMm($pdf, $colX, 165.7, $returningTerm, $maxColWidthMm, 9.5, 7.5);
 
-        // 8. Name of the Head of SASO with (Sgd.)
-        // Signature underline is centered at x = 105.0mm (61.85mm to 148.1mm), baseline ~217.7mm
-        $pdf->SetFont(self::FONT, 'I', 9.5);
-        $pdf->SetTextColor(23, 54, 93);
-        $this->placeCenteredMm($pdf, 61.85, 148.15, 212.0, '(Sgd.)');
-
+        // 8. Name of the Head of SASO (signature line above left blank for wet signature)
         // Resolve Head of SASO name from system actor or active SASO officer user
         $sasoOfficer = $loa->sasoActor
             ?? ($loa->returnedByActor && $loa->returnedByActor->role === UserRole::SasoOfficer ? $loa->returnedByActor : null)
