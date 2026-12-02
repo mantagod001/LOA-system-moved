@@ -9,6 +9,8 @@ use App\Support\PersonName;
 use App\Mail\LoaApprovedMail;
 use App\Mail\LoaDiscontinuedMail;
 use App\Mail\LoaRejectedMail;
+use App\Mail\LoaResubmittedStaffMail;
+use App\Mail\LoaStaffNotificationMail;
 use App\Models\LoaRejectionHistory;
 use App\Support\OutboundMail;
 use Illuminate\Database\Eloquent\Builder;
@@ -855,7 +857,54 @@ class LoaRequest extends Model
             $this->refresh();
             $this->load(['department', 'program', 'deptHeadActor', 'sasoActor', 'campusDirectorActor']);
             OutboundMail::afterResponse($this->email, new LoaApprovedMail($this));
+        } else {
+            try {
+                $this->notifyPendingStageStaff();
+            } catch (\Throwable $e) {
+                report($e);
+            }
         }
+    }
+
+    /**
+     * Notify activated staff responsible for the currently pending approval stage with a direct review link.
+     */
+    public function notifyPendingStageStaff(bool $isResubmission = false): void
+    {
+        $fresh = $this->fresh(['department', 'program']);
+        if (! $fresh) {
+            return;
+        }
+
+        $roleMap = [
+            'dept_head'       => UserRole::DepartmentHead,
+            'saso'            => UserRole::SasoOfficer,
+            'campus_director' => UserRole::CampusDirector,
+        ];
+
+        $stage = $fresh->determineCurrentStage();
+        if (! isset($roleMap[$stage])) {
+            return;
+        }
+
+        $targetRole = $roleMap[$stage];
+
+        $staffQuery = User::query()
+            ->where('role', $targetRole->value)
+            ->whereNotNull('invitation_accepted_at');
+
+        // Department Head is dept-scoped — only notify the DH of the student's department
+        if ($targetRole === UserRole::DepartmentHead && $fresh->department_id) {
+            $staffQuery->where('department_id', $fresh->department_id);
+        }
+
+        $staffQuery->each(function (User $staff) use ($fresh, $isResubmission) {
+            $mailable = $isResubmission
+                ? new LoaResubmittedStaffMail($fresh, $staff)
+                : new LoaStaffNotificationMail($fresh, $staff);
+
+            OutboundMail::afterResponse($staff->email, $mailable);
+        });
     }
 
     public function markRejectedBy(User $user, ?string $reason = null): void

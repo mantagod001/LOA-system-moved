@@ -6,10 +6,13 @@ use App\Enums\ApprovalStageStatus;
 use App\Enums\UserRole;
 use App\Mail\LoaDiscontinuedMail;
 use App\Mail\LoaRejectedMail;
+use App\Mail\LoaResubmittedStaffMail;
+use App\Mail\LoaStaffNotificationMail;
 use App\Models\Department;
 use App\Models\LoaAccessToken;
 use App\Models\LoaRequest;
 use App\Models\Program;
+use App\Models\StudentWhitelist;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
@@ -872,6 +875,218 @@ class ApprovalPipelineTest extends TestCase
         $this->actingAs($dh)->post(route('staff.loa.approve', $loa))->assertRedirect();
         $this->assertSame('approved', $loa->fresh()->dept_head_status?->value);
         $this->assertSame('pending', $loa->fresh()->saso_status?->value);
+    }
+
+    public function test_submitting_loa_and_advancing_stages_notifies_concerned_personnel_with_direct_link(): void
+    {
+        Mail::fake();
+        \Illuminate\Support\Facades\Storage::fake('local');
+
+        $dcsDh = User::factory()->create([
+            'role' => UserRole::DepartmentHead,
+            'department_id' => $this->dcs->id,
+            'email' => 'dcs-head@evsu.edu.ph',
+        ]);
+        $pendingInviteDh = User::factory()->create([
+            'role' => UserRole::DepartmentHead,
+            'department_id' => $this->dcs->id,
+            'email' => 'pending-dcs@evsu.edu.ph',
+            'invitation_accepted_at' => null,
+        ]);
+        $otherDeptDh = User::factory()->create([
+            'role' => UserRole::DepartmentHead,
+            'department_id' => $this->dte->id,
+            'email' => 'dte-head@evsu.edu.ph',
+        ]);
+        $saso = User::factory()->create([
+            'role' => UserRole::SasoOfficer,
+            'email' => 'saso-notify@evsu.edu.ph',
+        ]);
+        $cd = User::factory()->create([
+            'role' => UserRole::CampusDirector,
+            'email' => 'cd-notify@evsu.edu.ph',
+        ]);
+
+        StudentWhitelist::create([
+            'student_id' => '2023-55555',
+            'first_name' => 'Lia',
+            'last_name' => 'Santos',
+            'program' => 'BSIT',
+            'email' => 'lia@evsu.edu.ph',
+        ]);
+
+        [$accessRecord, $plainToken] = LoaAccessToken::issueForEmail('lia@evsu.edu.ph', [
+            'student_id' => '2023-55555',
+            'first_name' => 'Lia',
+            'last_name' => 'Santos',
+        ]);
+        $accessRecord->update(['otp_verified' => true]);
+
+        $this->get(route('student.form.show', $plainToken))->assertOk();
+
+        $this->post(route('student.form.store', $plainToken), [
+            'student_id' => '2023-55555',
+            'first_name' => 'Lia',
+            'last_name' => 'Santos',
+            'department_id' => $this->dcs->id,
+            'program_id' => $this->bsit->id,
+            'year_level' => 'BSIT-2nd',
+            'academic_year' => \App\Enums\AcademicSemester::yearOptions()[1],
+            'semester' => \App\Enums\AcademicSemester::First->value,
+            'start_date' => now()->addDays(5)->toDateString(),
+            'return_date' => now()->addMonths(4)->toDateString(),
+            'reason' => 'Family financial obligations requiring temporary leave.',
+            'parent_first_name' => 'Rosa',
+            'parent_last_name' => 'Santos',
+            'parent_relationship' => 'mother',
+            'parent_phone' => '917-555-1234',
+        ])->assertRedirect(route('student.form.submitted', $plainToken));
+
+        $loa = LoaRequest::query()->where('student_id', '2023-55555')->firstOrFail();
+        $expectedUrl = route('staff.loa.show', $loa);
+
+        // On initial submit: concerned DCS DH gets direct review link; other dept / unactivated / next stages do not yet
+        Mail::assertSent(LoaStaffNotificationMail::class, function (LoaStaffNotificationMail $mail) use ($dcsDh, $expectedUrl) {
+            return $mail->hasTo($dcsDh->email)
+                && $mail->reviewUrl === $expectedUrl
+                && str_contains($mail->render(), $expectedUrl);
+        });
+        Mail::assertNotSent(LoaStaffNotificationMail::class, fn ($mail) => $mail->hasTo($pendingInviteDh->email));
+        Mail::assertNotSent(LoaStaffNotificationMail::class, fn ($mail) => $mail->hasTo($otherDeptDh->email));
+        Mail::assertNotSent(LoaStaffNotificationMail::class, fn ($mail) => $mail->hasTo($saso->email));
+
+        // DH approves -> SASO gets notified with direct link
+        $this->actingAs($dcsDh)->post(route('staff.loa.approve', $loa))->assertRedirect();
+        Mail::assertSent(LoaStaffNotificationMail::class, function (LoaStaffNotificationMail $mail) use ($saso, $expectedUrl) {
+            return $mail->hasTo($saso->email) && $mail->reviewUrl === $expectedUrl;
+        });
+
+        // SASO approves -> Campus Director gets notified with direct link
+        $this->actingAs($saso)->post(route('staff.loa.approve', $loa))->assertRedirect();
+        Mail::assertSent(LoaStaffNotificationMail::class, function (LoaStaffNotificationMail $mail) use ($cd, $expectedUrl) {
+            return $mail->hasTo($cd->email) && $mail->reviewUrl === $expectedUrl;
+        });
+
+        // Resubmit notification mailable also includes direct link
+        $resubmitMail = new LoaResubmittedStaffMail($loa->fresh(), $dcsDh);
+        $this->assertSame($expectedUrl, $resubmitMail->reviewUrl);
+        $this->assertStringContainsString($expectedUrl, $resubmitMail->render());
+    }
+
+    public function test_extend_and_update_submissions_notify_concerned_staff_with_direct_links(): void
+    {
+        Mail::fake();
+        \Illuminate\Support\Facades\Storage::fake('local');
+
+        $dteDh = User::factory()->create([
+            'role' => UserRole::DepartmentHead,
+            'department_id' => $this->dte->id,
+            'email' => 'dte-notify@evsu.edu.ph',
+        ]);
+        $dcsDh = User::factory()->create([
+            'role' => UserRole::DepartmentHead,
+            'department_id' => $this->dcs->id,
+            'email' => 'dcs-ignore@evsu.edu.ph',
+        ]);
+        $saso = User::factory()->create([
+            'role' => UserRole::SasoOfficer,
+            'email' => 'saso-extupd@evsu.edu.ph',
+        ]);
+
+        // Approved parent LOA under DTE
+        $parent = $this->createSubmittedLoa($this->dte, $this->beed);
+        $start = now()->startOfDay();
+        $parent->update([
+            'student_id' => '2022-88888',
+            'email' => 'parent-dte@evsu.edu.ph',
+            'start_date' => $start->toDateString(),
+            'return_date' => $start->copy()->addMonths(4)->toDateString(),
+            'status' => 'approved',
+            'dept_head_status' => ApprovalStageStatus::Approved,
+            'saso_status' => ApprovalStageStatus::Approved,
+            'campus_director_status' => ApprovalStageStatus::Approved,
+        ]);
+
+        // 1. Submit Leave Extension under DTE
+        [$extTok, $extPlain] = LoaAccessToken::issueForEmail('parent-dte@evsu.edu.ph', [
+            'student_id' => '2022-88888',
+            'first_name' => $parent->first_name,
+            'last_name' => $parent->last_name,
+        ], '127.0.0.1', ['purpose' => 'extension', 'parent_loa_id' => $parent->id]);
+        $extTok->update(['otp_verified' => true]);
+
+        $this->get(route('student.form.show', $extPlain))->assertOk();
+        $this->post(route('student.form.store', $extPlain), [
+            'start_date' => $parent->start_date->toDateString(),
+            'return_date' => $start->copy()->addMonths(6)->toDateString(),
+            'reason' => 'Continuing recovery period for two more months.',
+            'parent_first_name' => 'Maria',
+            'parent_last_name' => 'Cruz',
+            'parent_relationship' => 'mother',
+            'parent_phone' => '917-555-8888',
+        ])->assertRedirect(route('student.form.submitted', $extPlain));
+
+        $extLoa = LoaRequest::query()->where('is_extension', true)->where('student_id', '2022-88888')->firstOrFail();
+        $extUrl = route('staff.loa.show', $extLoa);
+
+        Mail::assertSent(LoaStaffNotificationMail::class, function (LoaStaffNotificationMail $mail) use ($dteDh, $extLoa, $extUrl) {
+            return $mail->hasTo($dteDh->email)
+                && $mail->loa->is($extLoa)
+                && $mail->reviewUrl === $extUrl
+                && str_contains($mail->envelope()->subject, 'Leave Extension')
+                && str_contains($mail->render(), $extUrl);
+        });
+        Mail::assertNotSent(LoaStaffNotificationMail::class, fn (LoaStaffNotificationMail $mail) => $mail->loa->is($extLoa) && $mail->hasTo($dcsDh->email));
+
+        // 2. Submit Early Return Update (on another approved DTE leave)
+        $parent2 = $this->createSubmittedLoa($this->dte, $this->beed);
+        $parent2->update([
+            'student_id' => '2022-99999',
+            'email' => 'parent2-dte@evsu.edu.ph',
+            'start_date' => $start->toDateString(),
+            'return_date' => $start->copy()->addMonths(6)->toDateString(),
+            'status' => 'approved',
+            'dept_head_status' => ApprovalStageStatus::Approved,
+            'saso_status' => ApprovalStageStatus::Approved,
+            'campus_director_status' => ApprovalStageStatus::Approved,
+        ]);
+
+        [$updTok, $updPlain] = LoaAccessToken::issueForEmail('parent2-dte@evsu.edu.ph', [
+            'student_id' => '2022-99999',
+            'first_name' => $parent2->first_name,
+            'last_name' => $parent2->last_name,
+        ], '127.0.0.1', ['purpose' => 'update', 'parent_loa_id' => $parent2->id]);
+        $updTok->update(['otp_verified' => true]);
+
+        $this->get(route('student.form.show', $updPlain))->assertOk();
+        $this->post(route('student.form.store', $updPlain), [
+            'start_date' => $parent2->start_date->toDateString(),
+            'return_date' => $start->copy()->addMonths(3)->toDateString(),
+            'reason' => 'Medically cleared to resume classes earlier.',
+            'parent_first_name' => 'Maria',
+            'parent_last_name' => 'Cruz',
+            'parent_relationship' => 'mother',
+            'parent_phone' => '917-555-9999',
+        ])->assertRedirect(route('student.form.submitted', $updPlain));
+
+        $updLoa = LoaRequest::query()->where('is_update', true)->where('student_id', '2022-99999')->firstOrFail();
+        $updUrl = route('staff.loa.show', $updLoa);
+
+        Mail::assertSent(LoaStaffNotificationMail::class, function (LoaStaffNotificationMail $mail) use ($dteDh, $updLoa, $updUrl) {
+            return $mail->hasTo($dteDh->email)
+                && $mail->loa->is($updLoa)
+                && $mail->reviewUrl === $updUrl
+                && str_contains($mail->envelope()->subject, 'Early Return Update')
+                && str_contains($mail->render(), $updUrl);
+        });
+
+        // DTE DH approves Early Return Update -> SASO receives direct link notification
+        $this->actingAs($dteDh)->post(route('staff.loa.approve', $updLoa))->assertRedirect();
+        Mail::assertSent(LoaStaffNotificationMail::class, function (LoaStaffNotificationMail $mail) use ($saso, $updLoa, $updUrl) {
+            return $mail->hasTo($saso->email)
+                && $mail->loa->is($updLoa)
+                && $mail->reviewUrl === $updUrl;
+        });
     }
 
     private function seedLoas(int $dcsCount, int $dteCount): void

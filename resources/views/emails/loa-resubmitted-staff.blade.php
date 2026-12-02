@@ -72,8 +72,20 @@
                     {{-- CTA --}}
                     <tr>
                         <td style="padding:24px 32px 0;">
-                            <p style="margin:0 0 12px;font-size:13px;line-height:1.7;color:#4a0e18;">
-                                Please log in to the LeaveFlow portal to review and take action on this application.
+                            <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 16px;">
+                                <tr>
+                                    <td align="center" bgcolor="#6b1424" style="border-radius:10px;">
+                                        <a href="{{ $reviewUrl }}" target="_blank" style="display:inline-block;padding:13px 24px;font-size:14px;font-weight:700;color:#fdf7f4;text-decoration:none;">
+                                            Open LOA Request
+                                        </a>
+                                    </td>
+                                </tr>
+                            </table>
+                            <p style="margin:0 0 8px;font-size:12px;line-height:1.6;color:#4a0e18;">
+                                If the button does not open, click or copy this direct link into your browser:
+                            </p>
+                            <p style="margin:0 0 24px;font-size:12px;word-break:break-all;color:#6b1424;">
+                                <a href="{{ $reviewUrl }}" style="color:#6b1424;text-decoration:underline;">{{ $reviewUrl }}</a>
                             </p>
                         </td>
                     </tr>

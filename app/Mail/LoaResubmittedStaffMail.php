@@ -14,10 +14,14 @@ class LoaResubmittedStaffMail extends Mailable
 {
     use Queueable, SerializesModels;
 
+    public string $reviewUrl;
+
     public function __construct(
         public LoaRequest $loa,
         public User $recipient,
-    ) {}
+    ) {
+        $this->reviewUrl = route('staff.loa.show', $this->loa);
+    }
 
     public function envelope(): Envelope
     {

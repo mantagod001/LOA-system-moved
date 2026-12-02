@@ -286,6 +286,12 @@ class LoaFormController extends Controller
         $loa->load(['department', 'program', 'attachments']);
         OutboundMail::afterResponse($loa->email, new LoaSubmittedMail($loa));
 
+        try {
+            $loa->notifyPendingStageStaff();
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
         return redirect()->route('student.form.submitted', ['token' => $token]);
     }
 

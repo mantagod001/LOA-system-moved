@@ -15,6 +15,7 @@ Department  : {{ $loa->department?->name ?? '—' }}
 Leave period: {{ $loa->start_date?->format('M j, Y') }} to {{ $loa->return_date?->format('M j, Y') }}
 Resubmission: #{{ $loa->resubmit_count }}
 
-Please log in to the LeaveFlow portal to review and take action.
+Open the LOA request directly using this link:
+{{ $reviewUrl }}
 
 LeaveFlow · EVSU Ormoc Campus

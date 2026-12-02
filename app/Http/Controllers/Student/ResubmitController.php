@@ -6,13 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Enums\AcademicSemester;
 use App\Enums\AttachmentCategory;
 use App\Enums\ParentRelationship;
-use App\Enums\UserRole;
-use App\Mail\LoaResubmittedStaffMail;
 use App\Mail\LoaSubmittedMail;
 use App\Models\Department;
 use App\Models\LoaRequest;
 use App\Models\Program;
-use App\Models\User;
 use App\Support\OutboundMail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -159,7 +156,7 @@ class ResubmitController extends Controller
         OutboundMail::afterResponse($fresh->email, new LoaSubmittedMail($fresh));
 
         try {
-            $this->notifyPendingStageStaff($fresh);
+            $fresh->notifyPendingStageStaff(isResubmission: true);
         } catch (\Throwable $e) {
             report($e);
         }
@@ -183,41 +180,6 @@ class ResubmitController extends Controller
         return view('student.resubmit-done', [
             'control_number' => $controlNumber,
         ]);
-    }
-
-    // ── Staff resubmit notification ───────────────────────────────────────────
-
-    private function notifyPendingStageStaff(LoaRequest $loa): void
-    {
-        $fresh = $loa->fresh(['department']);
-
-        // Determine the pending stage
-        $stage = $fresh->determineCurrentStage();
-
-        $roleMap = [
-            'dept_head'       => UserRole::DepartmentHead,
-            'saso'            => UserRole::SasoOfficer,
-            'campus_director' => UserRole::CampusDirector,
-        ];
-
-        if (! isset($roleMap[$stage])) {
-            return;
-        }
-
-        $targetRole = $roleMap[$stage];
-
-        $staffQuery = User::query()
-            ->where('role', $targetRole->value)
-            ->whereNotNull('invitation_accepted_at');
-
-        // DH is dept-scoped — only notify the DH of the student's department
-        if ($targetRole === UserRole::DepartmentHead && $fresh->department_id) {
-            $staffQuery->where('department_id', $fresh->department_id);
-        }
-
-        $staffQuery->each(function (User $staff) use ($fresh) {
-            OutboundMail::afterResponse($staff->email, new LoaResubmittedStaffMail($fresh, $staff));
-        });
     }
 
     // ── Token resolver ────────────────────────────────────────────────────────
