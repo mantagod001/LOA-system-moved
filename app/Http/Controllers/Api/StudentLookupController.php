@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Services\StudentWhitelistService;
 use App\Support\StudentId;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class StudentLookupController extends Controller
 {
@@ -29,7 +30,7 @@ class StudentLookupController extends Controller
         return response()->json($payload);
     }
 
-    public function extensionLookup(string $student_id): JsonResponse
+    public function extensionLookup(Request $request, string $student_id): JsonResponse
     {
         $normalized = StudentId::normalize($student_id);
 
@@ -53,16 +54,39 @@ class StudentLookupController extends Controller
         $hasInFlight = \App\Models\LoaRequest::hasInFlightExtension($normalized, $email)
             || \App\Models\LoaRequest::hasInFlightUpdate($normalized, $email);
         $alreadyReturned = $parent->returned_at !== null;
+        $didNotEnroll = $parent->did_not_enroll_at !== null;
+
+        $mode = $request->query('mode');
+        $modeBlock = null;
+        if ($mode === 'update') {
+            if ($parent->isOverdue()) {
+                $modeBlock = 'The expected return date for this leave has already passed. Please contact SASO directly to record your return.';
+            } elseif ($parent->durationInMonths() <= 1.0) {
+                $modeBlock = 'Your approved leave is already at the minimum allowable duration of one (1) month and cannot be shortened further.';
+            }
+        } elseif ($mode === 'extend') {
+            $remaining = \App\Models\LoaRequest::remainingAllowableMonths($normalized);
+            if ($remaining <= 0) {
+                $modeBlock = 'You have reached the maximum allowable Leave of Absence duration of one (1) academic year (12 months).';
+            } elseif ($remaining < 1.0) {
+                $modeBlock = 'You have reached the allowable Leave of Absence limit. Less than one (1) month remains, which does not meet the minimum leave duration.';
+            }
+        }
+
+        $blocked = $alreadyReturned || $didNotEnroll || $hasInFlight || $modeBlock !== null;
 
         $message = match (true) {
             $alreadyReturned => "Leave {$parent->control_number} has already been marked as returned.",
+            $didNotEnroll    => "Leave {$parent->control_number} has been recorded as did not enroll. Please contact SASO directly.",
             $hasInFlight     => 'You already have an active extension or update request in progress for this leave.',
+            $modeBlock !== null => $modeBlock,
             default          => "Approved leave found ({$parent->control_number}). Verified email automatically locked.",
         };
 
         return response()->json([
             'found' => true,
-            'has_in_flight' => $hasInFlight || $alreadyReturned,
+            'has_in_flight' => $blocked,
+            'blocked' => $blocked,
             'returned' => $alreadyReturned,
             'student_id' => $normalized,
             'full_name' => $parent->full_name,

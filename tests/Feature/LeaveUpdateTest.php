@@ -505,6 +505,51 @@ class LeaveUpdateTest extends TestCase
             ]);
     }
 
+    public function test_update_page_includes_lookup_script_and_mode_aware_eligibility(): void
+    {
+        Mail::fake();
+
+        $this->get(route('student.update'))
+            ->assertOk()
+            ->assertSee('/api/students/extension-lookup/', false)
+            ->assertSee('"update"', false);
+
+        $oneMonthLeave = $this->createApprovedLeave('2021-03333', 'shortleave@evsu.edu.ph');
+        $start = now()->startOfDay();
+        $oneMonthLeave->update([
+            'start_date' => $start->toDateString(),
+            'return_date' => $start->copy()->addMonth()->toDateString(),
+        ]);
+
+        // Update mode flags 1-month leave as blocked; extend mode still sees it as eligible
+        $this->getJson(route('api.students.extension-lookup', ['student_id' => '2021-03333', 'mode' => 'update']))
+            ->assertOk()
+            ->assertJson([
+                'found' => true,
+                'blocked' => true,
+                'email' => 'shortleave@evsu.edu.ph',
+            ]);
+
+        $this->getJson(route('api.students.extension-lookup', ['student_id' => '2021-03333', 'mode' => 'extend']))
+            ->assertOk()
+            ->assertJson([
+                'found' => true,
+                'blocked' => false,
+                'email' => 'shortleave@evsu.edu.ph',
+            ]);
+
+        // Did-not-enroll blocks both extend and update without sending OTP
+        $oneMonthLeave->update(['did_not_enroll_at' => now()]);
+        $this->from(route('student.extend'))
+            ->post(route('student.extend.store'), [
+                'student_id' => '2021-03333',
+                'email' => 'shortleave@evsu.edu.ph',
+            ])
+            ->assertSessionHasErrors('student_id');
+
+        Mail::assertNothingSent();
+    }
+
     private function createApprovedLeave(string $studentId, string $email): LoaRequest
     {
         $token = LoaAccessToken::create([

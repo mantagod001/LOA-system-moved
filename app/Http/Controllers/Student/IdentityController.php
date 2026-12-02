@@ -368,6 +368,10 @@ class IdentityController extends Controller
             return 'This leave has already been marked as returned.';
         }
 
+        if ($parent->did_not_enroll_at) {
+            return 'This leave has already been recorded as did not enroll. Please contact SASO directly.';
+        }
+
         // Section 6: Check maximum 12-month allowable LOA duration
         $remaining = LoaRequest::remainingAllowableMonths($studentId);
         if ($remaining <= 0) {

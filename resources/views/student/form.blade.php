@@ -225,6 +225,7 @@
             :label="$isUpdate ? 'Reason for early return' : ($isExtension ? 'Reason for extension' : 'Reason for leave')"
             :value="old('reason', $loa->reason)"
             :url="route('student.form.grammar', $token)"
+            :purpose="$isUpdate ? 'update' : ($isExtension ? 'extension' : 'leave')"
         />
 
         <div class="grid gap-4 sm:grid-cols-3">

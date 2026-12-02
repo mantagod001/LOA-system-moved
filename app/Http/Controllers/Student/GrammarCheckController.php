@@ -15,34 +15,42 @@ class GrammarCheckController extends Controller
 {
     public function form(Request $request, string $token, GrammarCheckService $grammar, AiParaphraseService $paraphrase): JsonResponse
     {
-        if (! $this->validFormToken($token)) {
+        $access = $this->resolveFormToken($token);
+        if (! $access) {
             return response()->json(['message' => 'That form link is invalid or has expired.'], 403);
         }
 
-        return $this->check($request, $grammar, $paraphrase);
+        $purpose = $access->isUpdate() ? 'update' : ($access->isExtension() ? 'extension' : 'leave');
+
+        return $this->check($request, $grammar, $paraphrase, $purpose);
     }
 
     public function resubmit(Request $request, string $token, GrammarCheckService $grammar, AiParaphraseService $paraphrase): JsonResponse
     {
-        if (! LoaRequest::findByResubmitToken($token)) {
+        $loa = LoaRequest::findByResubmitToken($token);
+        if (! $loa) {
             return response()->json(['message' => 'That resubmit link is invalid or has expired.'], 403);
         }
 
-        return $this->check($request, $grammar, $paraphrase);
+        $purpose = $loa->isUpdate() ? 'update' : ($loa->isExtension() ? 'extension' : 'leave');
+
+        return $this->check($request, $grammar, $paraphrase, $purpose);
     }
 
-    private function check(Request $request, GrammarCheckService $grammar, AiParaphraseService $paraphrase): JsonResponse
+    private function check(Request $request, GrammarCheckService $grammar, AiParaphraseService $paraphrase, string $resolvedPurpose = 'leave'): JsonResponse
     {
         $validated = $request->validate([
             'text' => ['required', 'string', 'max:5000'],
             'mode' => ['nullable', 'string', 'in:grammar,paraphrase'],
+            'purpose' => ['nullable', 'string', 'in:leave,extension,update'],
         ]);
 
         $mode = $validated['mode'] ?? 'grammar';
+        $purpose = $resolvedPurpose !== 'leave' ? $resolvedPurpose : ($validated['purpose'] ?? 'leave');
 
         try {
             if ($mode === 'paraphrase') {
-                $result = $paraphrase->paraphrase($validated['text']);
+                $result = $paraphrase->paraphrase($validated['text'], $purpose);
             } else {
                 $result = $grammar->polish($validated['text']);
             }
@@ -61,10 +69,10 @@ class GrammarCheckController extends Controller
         return response()->json($result);
     }
 
-    private function validFormToken(string $plain): bool
+    private function resolveFormToken(string $plain): ?LoaAccessToken
     {
         if (! preg_match('/^[A-Za-z0-9]{40}$/', $plain)) {
-            return false;
+            return null;
         }
 
         $access = LoaAccessToken::query()
@@ -72,11 +80,11 @@ class GrammarCheckController extends Controller
             ->first();
 
         if (! $access || $access->isExpired() || ! $access->otp_verified) {
-            return false;
+            return null;
         }
 
         $loa = $access->loaRequest;
 
-        return ! $loa || ! $loa->isSubmitted();
+        return (! $loa || ! $loa->isSubmitted()) ? $access : null;
     }
 }

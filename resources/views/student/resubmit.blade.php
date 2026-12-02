@@ -197,6 +197,7 @@
             :label="$isUpdate ? 'Updated reason for early return' : ($isExtension ? 'Updated reason for extension' : 'Updated reason for leave')"
             :value="old('reason', $loa->reason)"
             :url="route('student.resubmit.grammar', $token)"
+            :purpose="$isUpdate ? 'update' : ($isExtension ? 'extension' : 'leave')"
         />
 
         {{-- Parent / Guardian --}}

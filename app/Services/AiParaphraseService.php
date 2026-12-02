@@ -8,11 +8,12 @@ use RuntimeException;
 class AiParaphraseService
 {
     /**
-     * Rephrase rough or informal reason text into polite, formal academic English for an LOA form.
+     * Rephrase rough or informal reason text into polite, formal academic English for an LOA form,
+     * tailored to the request purpose ('leave', 'extension', or 'update').
      *
      * @return array{original: string, suggested: string, changed: bool}
      */
-    public function paraphrase(string $text): array
+    public function paraphrase(string $text, string $purpose = 'leave'): array
     {
         $apiKey = config('services.gemini.key');
 
@@ -20,10 +21,15 @@ class AiParaphraseService
             throw new RuntimeException('Gemini API key is not configured.');
         }
 
+        $taskContext = match ($purpose) {
+            'update' => "A student currently on an approved Leave of Absence is submitting an Early Return Update (requesting to resume studies earlier than originally planned) and provided the following draft reason.\nRephrase it into formal, polite, and grammatically correct English suitable for requesting an earlier return to classes.",
+            'extension' => "A student currently on an approved Leave of Absence is requesting a Leave Extension (extending their leave period) and provided the following draft reason.\nRephrase it into formal, polite, and grammatically correct English suitable for an official leave extension request.",
+            default => "A student is applying for a Leave of Absence (LOA) and provided the following draft reason.\nRephrase it into formal, polite, and grammatically correct English suitable for an official university letter.",
+        };
+
         $prompt = <<<PROMPT
 You are an academic writing assistant for Eastern Visayas State University (EVSU).
-A student is applying for a Leave of Absence (LOA) and provided the following draft reason.
-Rephrase it into formal, polite, and grammatically correct English suitable for an official university letter.
+{$taskContext}
 
 STRICT RULES:
 1. The response MUST be at most 2 sentences and strictly under 300 characters (to fit on the physical printed 1-page form).

@@ -132,50 +132,62 @@
     </form>
 </x-page-shell>
 
-@if ($isExtension)
+@if ($isChildFlow)
 <script>
     document.addEventListener('DOMContentLoaded', function () {
         const studentInput = document.getElementById('student_id');
         const emailInput   = document.getElementById('email');
         const noteEl       = document.getElementById('extension-email-note');
+        const mode         = @json($isUpdate ? 'update' : 'extend');
 
-        function fetchExtensionEmail(id) {
+        function setNote(text, toneClass) {
+            if (!noteEl) return;
+            noteEl.className = 'mt-1.5 text-xs ' + toneClass;
+            noteEl.textContent = text;
+        }
+
+        function fetchChildLookup(id) {
             id = (id || '').trim();
-            if (!/^\d{4}-\d{4,6}$/.test(id)) return;
-            if (noteEl) noteEl.innerHTML = '<span class="text-maroon-800/70">Looking up approved leave record…</span>';
+            if (!/^\d{4}-\d{4,6}$/.test(id)) {
+                emailInput.value = '';
+                setNote('Automatically retrieved and locked to your approved LOA record. Cannot be changed.', 'text-maroon-800/70');
+                return;
+            }
+            setNote('Looking up approved leave record…', 'text-maroon-800/70');
 
-            fetch(`/api/students/extension-lookup/${encodeURIComponent(id)}`, {
+            fetch(`/api/students/extension-lookup/${encodeURIComponent(id)}?mode=${encodeURIComponent(mode)}`, {
                 headers: { 'Accept': 'application/json' }
             })
             .then(res => res.json())
             .then(data => {
                 if (data.found && data.email) {
                     emailInput.value = data.email;
-                    if (noteEl) {
-                        noteEl.innerHTML = `<span class="text-emerald-700 font-semibold">✓ ${data.message}</span>`;
+                    if (data.blocked || data.has_in_flight || data.returned) {
+                        setNote(data.message || 'This leave cannot be modified right now.', 'text-red-600 font-semibold');
+                    } else {
+                        setNote('✓ ' + (data.message || 'Approved leave found.'), 'text-emerald-700 font-semibold');
                     }
                 } else {
-                    if (noteEl) {
-                        noteEl.innerHTML = `<span class="text-red-600 font-medium">${data.message || 'No approved leave found for this Student ID.'}</span>`;
-                    }
+                    emailInput.value = '';
+                    setNote(data.message || 'No approved leave found for this Student ID.', 'text-red-600 font-medium');
                 }
             })
             .catch(() => {
-                if (noteEl) noteEl.textContent = 'Could not verify student record right now.';
+                setNote('Could not verify student record right now.', 'text-red-600 font-medium');
             });
         }
 
         let timer;
         studentInput.addEventListener('input', function () {
             clearTimeout(timer);
-            timer = setTimeout(() => fetchExtensionEmail(this.value), 400);
+            timer = setTimeout(() => fetchChildLookup(this.value), 400);
         });
         studentInput.addEventListener('change', function () {
-            fetchExtensionEmail(this.value);
+            fetchChildLookup(this.value);
         });
 
         if (studentInput.value) {
-            fetchExtensionEmail(studentInput.value);
+            fetchChildLookup(studentInput.value);
         }
     });
 </script>
