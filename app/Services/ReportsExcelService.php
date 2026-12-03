@@ -17,6 +17,7 @@ class ReportsExcelService
         'First Name',
         'Middle Name',
         'Full Name',
+        'Email',
         'Program / Course',
         'Department',
         'Year Level',
@@ -100,13 +101,13 @@ class ReportsExcelService
             default        => 'Not available',
         };
         if ($loa->status === 'approved') {
-            $links[17] = route('staff.loa.pdf', $loa);
+            $links[18] = route('staff.loa.pdf', $loa);
         }
 
         $certCell = 'Not yet returned';
         if ($loa->returned_at !== null) {
             $certCell = 'Open Certificate of Return PDF';
-            $links[18] = route('staff.loa.certificate', $loa);
+            $links[19] = route('staff.loa.certificate', $loa);
         }
 
         $pdfAttachments = $loa->attachments
@@ -117,11 +118,11 @@ class ReportsExcelService
         if ($pdfAttachments->count() === 1) {
             $att = $pdfAttachments->first();
             $attachCell = 'Open ' . ($att->original_name ?: 'attachment.pdf');
-            $links[19] = route('staff.loa.attachment', [$loa, $att]);
+            $links[20] = route('staff.loa.attachment', [$loa, $att]);
         } elseif ($pdfAttachments->count() > 1) {
             $names = $pdfAttachments->pluck('original_name')->filter()->implode(', ');
             $attachCell = $pdfAttachments->count() . ' PDFs — Open LOA to download' . ($names !== '' ? ": {$names}" : '');
-            $links[19] = route('staff.loa.show', $loa);
+            $links[20] = route('staff.loa.show', $loa);
         }
 
         $statusText = match ($loa->status) {
@@ -140,6 +141,7 @@ class ReportsExcelService
                 $loa->first_name ?? '',
                 $loa->middle_name ?? '',
                 $loa->full_name ?? '',
+                $loa->email ?? '',
                 $loa->program?->name ?? '—',
                 $loa->department?->name ?? '—',
                 $loa->year_level ?? '—',
@@ -176,7 +178,7 @@ class ReportsExcelService
             $hyperlinkXmlEntries[] = '<hyperlink ref="' . $link['ref'] . '" r:id="' . $rId . '"/>';
         }
 
-        $colWidths = [24, 15, 18, 18, 16, 26, 34, 30, 14, 15, 16, 13, 14, 18, 16, 14, 38, 26, 30, 38];
+        $colWidths = [24, 15, 18, 18, 16, 26, 28, 34, 30, 14, 15, 16, 13, 14, 18, 16, 14, 38, 26, 30, 38];
         $colsXml = '<cols>';
         foreach ($colWidths as $idx => $w) {
             $colNum = $idx + 1;

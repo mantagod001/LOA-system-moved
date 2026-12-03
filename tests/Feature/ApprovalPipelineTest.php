@@ -387,6 +387,7 @@ class ApprovalPipelineTest extends TestCase
             'first_name' => 'Antoñita',
             'last_name' => 'Carmiña',
             'full_name' => 'Antoñita Carmiña',
+            'email' => 'antonita.active@evsu.edu.ph',
             'status' => 'approved',
             'dept_head_status' => ApprovalStageStatus::Approved,
             'saso_status' => ApprovalStageStatus::Approved,
@@ -418,6 +419,8 @@ class ApprovalPipelineTest extends TestCase
         $xlsx->close();
 
         $this->assertStringContainsString('Control Number', $sheetXml);
+        $this->assertStringContainsString('Email', $sheetXml);
+        $this->assertStringContainsString('antonita.active@evsu.edu.ph', $sheetXml);
         $this->assertStringContainsString('LOA Form PDF', $sheetXml);
         $this->assertStringContainsString('Certificate of Return PDF', $sheetXml);
         $this->assertStringContainsString('Uploaded PDF Attachments', $sheetXml);
