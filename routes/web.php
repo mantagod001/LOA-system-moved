@@ -65,7 +65,7 @@ Route::middleware('auth')->group(function () {
     // Dashboard, pipeline, reports, profile
     Route::get('/staff/dashboard', DashboardController::class)->name('staff.dashboard');
     Route::get('/staff/pipeline',  [LoaRequestController::class, 'pipeline'])->name('staff.pipeline');
-    Route::get('/staff/reports',   ReportsController::class)->name('staff.reports');
+    Route::get('/staff/reports',        ReportsController::class)->name('staff.reports');
     Route::get('/staff/reports/export', [ReportsController::class, 'export'])->name('staff.reports.export');
     Route::get('/staff/profile',          [ProfileController::class, 'show'])->name('staff.profile');
     Route::patch('/staff/profile',        [ProfileController::class, 'updateName'])->name('staff.profile.name');

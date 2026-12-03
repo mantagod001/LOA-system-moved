@@ -370,25 +370,86 @@ class ApprovalPipelineTest extends TestCase
     }
 
     /**
-     * Reports can be exported as Excel-compatible CSV.
+     * Reports export downloads an Excel (.xlsx) workbook with clickable PDF links, and supports ?format=csv.
      */
     public function test_staff_can_export_reports_to_excel_csv(): void
     {
+        \Illuminate\Support\Facades\Storage::fake('local');
+
         $saso = User::factory()->create(['role' => UserRole::SasoOfficer]);
-        $this->seedLoas(2, 1);
+        $dteDh = User::factory()->create([
+            'role' => UserRole::DepartmentHead,
+            'department_id' => $this->dte->id,
+        ]);
 
+        $approvedLoa = $this->createSubmittedLoa($this->dcs, $this->bsit);
+        $approvedLoa->update([
+            'first_name' => 'Antoñita',
+            'last_name' => 'Carmiña',
+            'full_name' => 'Antoñita Carmiña',
+            'status' => 'approved',
+            'dept_head_status' => ApprovalStageStatus::Approved,
+            'saso_status' => ApprovalStageStatus::Approved,
+            'campus_director_status' => ApprovalStageStatus::Approved,
+            'returned_at' => now(),
+            'returned_by' => $saso->id,
+        ]);
+        \Illuminate\Support\Facades\Storage::disk('local')->put("loa-attachments/{$approvedLoa->id}/med.pdf", '%PDF-1.4 fake');
+        $attachment = $approvedLoa->attachments()->create([
+            'original_name' => 'medical.pdf',
+            'category' => \App\Enums\AttachmentCategory::Medical->value,
+            'path' => "loa-attachments/{$approvedLoa->id}/med.pdf",
+            'mime_type' => 'application/pdf',
+            'size' => 13,
+        ]);
+
+        $pendingLoa = $this->createSubmittedLoa($this->dte, $this->beed);
+
+        // Default Excel (.xlsx) export includes clickable PDF links
         $response = $this->actingAs($saso)->get(route('staff.reports.export'));
-
         $response->assertOk();
-        $this->assertStringContainsString('text/csv', (string) $response->headers->get('content-type'));
-        $this->assertStringContainsString('attachment; filename="LOA-Records-', (string) $response->headers->get('content-disposition'));
+        $this->assertStringContainsString('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', (string) $response->headers->get('content-type'));
+        $this->assertStringContainsString('attachment; filename=LOA-Records-All-AY-All-Sem.xlsx', (string) $response->headers->get('content-disposition'));
 
-        $content = $response->streamedContent();
-        $this->assertStringContainsString('Control Number', $content);
-        $this->assertStringContainsString('Student ID', $content);
-        $this->assertStringContainsString('Date Filed', $content);
-        $this->assertStringContainsString('Effective Date', $content);
-        $this->assertStringContainsString('Expected Return Date', $content);
+        $xlsx = new \ZipArchive();
+        $this->assertTrue($xlsx->open($response->baseResponse->getFile()->getPathname()) === true);
+        $sheetXml = (string) $xlsx->getFromName('xl/worksheets/sheet1.xml');
+        $relsXml = (string) $xlsx->getFromName('xl/worksheets/_rels/sheet1.xml.rels');
+        $xlsx->close();
+
+        $this->assertStringContainsString('Control Number', $sheetXml);
+        $this->assertStringContainsString('LOA Form PDF', $sheetXml);
+        $this->assertStringContainsString('Certificate of Return PDF', $sheetXml);
+        $this->assertStringContainsString('Uploaded PDF Attachments', $sheetXml);
+        $this->assertStringContainsString('Antoñita Carmiña', $sheetXml);
+        $this->assertStringContainsString('Open LOA Form PDF', $sheetXml);
+        $this->assertStringContainsString('Open Certificate of Return PDF', $sheetXml);
+        $this->assertStringContainsString('Open medical.pdf', $sheetXml);
+        $this->assertStringContainsString('Not yet approved', $sheetXml);
+        $this->assertStringContainsString('Not yet returned', $sheetXml);
+        $this->assertStringContainsString('<hyperlinks>', $sheetXml);
+
+        $this->assertStringContainsString(route('staff.loa.pdf', $approvedLoa), $relsXml);
+        $this->assertStringContainsString(route('staff.loa.certificate', $approvedLoa), $relsXml);
+        $this->assertStringContainsString(route('staff.loa.attachment', [$approvedLoa, $attachment]), $relsXml);
+
+        // Dept Head sees ONLY their own department's rows in XLSX
+        $dhRes = $this->actingAs($dteDh)->get(route('staff.reports.export'));
+        $dhRes->assertOk();
+        $dhXlsx = new \ZipArchive();
+        $this->assertTrue($dhXlsx->open($dhRes->baseResponse->getFile()->getPathname()) === true);
+        $dhSheet = (string) $dhXlsx->getFromName('xl/worksheets/sheet1.xml');
+        $dhXlsx->close();
+        $this->assertStringContainsString($pendingLoa->control_number, $dhSheet);
+        $this->assertStringNotContainsString($approvedLoa->control_number, $dhSheet);
+
+        // Optional ?format=csv still works cleanly and includes PDF URLs
+        $csvRes = $this->actingAs($saso)->get(route('staff.reports.export', ['format' => 'csv']));
+        $csvRes->assertOk();
+        $this->assertStringContainsString('text/csv', (string) $csvRes->headers->get('content-type'));
+        $csvContent = $csvRes->streamedContent();
+        $this->assertStringContainsString('Control Number', $csvContent);
+        $this->assertStringContainsString(route('staff.loa.pdf', $approvedLoa), $csvContent);
     }
 
     /**

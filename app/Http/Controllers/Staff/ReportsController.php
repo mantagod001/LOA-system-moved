@@ -8,9 +8,14 @@ use App\Http\Controllers\Controller;
 use App\Models\Department;
 use App\Models\LoaRequest;
 use App\Models\Program;
+use App\Models\User;
+use App\Services\ReportsExcelService;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReportsController extends Controller
@@ -205,9 +210,9 @@ class ReportsController extends Controller
     }
 
     /**
-     * Export LOA records to Excel-compatible CSV with Date Filed, Effective Date, Expected Return Date, etc. (Item 5 & 6)
+     * Export LOA records to Excel (.xlsx) with clickable PDF links, or CSV when ?format=csv is requested.
      */
-    public function export(Request $request): StreamedResponse|\Illuminate\Http\RedirectResponse
+    public function export(Request $request, ReportsExcelService $excelService): BinaryFileResponse|StreamedResponse|RedirectResponse
     {
         $user = auth()->user();
 
@@ -215,6 +220,61 @@ class ReportsController extends Controller
             return redirect()->route('staff.profile');
         }
 
+        ['query' => $query, 'filterAy' => $filterAy, 'filterSemester' => $filterSemester] = $this->filteredExportQuery($request, $user);
+
+        $records = $query->with(['program', 'department', 'attachments'])
+            ->orderBy('program_id')
+            ->latest('submitted_at')
+            ->get();
+
+        if (strtolower($request->string('format')->toString()) === 'csv') {
+            $filename = sprintf(
+                'LOA-Records-%s-%s.csv',
+                $filterAy ?: 'All-AY',
+                $filterSemester ?: 'All-Sem'
+            );
+
+            $headers = [
+                'Content-Type'        => 'text/csv; charset=UTF-8',
+                'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+                'Pragma'              => 'no-cache',
+                'Cache-Control'       => 'must-revalidate, post-check=0, pre-check=0',
+                'Expires'             => '0',
+            ];
+
+            return response()->stream(function () use ($records, $excelService) {
+                $handle = fopen('php://output', 'w');
+                fwrite($handle, "\xEF\xBB\xBF");
+                fputcsv($handle, ReportsExcelService::HEADERS);
+
+                foreach ($records as $loa) {
+                    $mapped = $excelService->mapRecord($loa);
+                    $cells = $mapped['cells'];
+                    // In plain CSV, put the actual URL for columns that have a PDF link
+                    foreach ($mapped['links'] as $colIndex => $url) {
+                        $cells[$colIndex] = $url;
+                    }
+                    fputcsv($handle, $cells);
+                }
+
+                fclose($handle);
+            }, 200, $headers);
+        }
+
+        $workbook = $excelService->createWorkbook($records, $filterAy, $filterSemester);
+
+        return response()
+            ->download($workbook['path'], $workbook['filename'], [
+                'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            ])
+            ->deleteFileAfterSend(true);
+    }
+
+    /**
+     * @return array{query: Builder<LoaRequest>, filterAy: ?string, filterSemester: ?string}
+     */
+    private function filteredExportQuery(Request $request, User $user): array
+    {
         $filterDept     = $request->integer('department_id') ?: null;
         $filterStatus   = $request->string('status')->toString() ?: null;
         $filterAy       = $request->string('academic_year')->toString() ?: null;
@@ -228,8 +288,7 @@ class ReportsController extends Controller
         $query = LoaRequest::query()
             ->scopeForUser($user)
             ->withoutSuperseded()
-            ->where('status', '!=', 'draft')
-            ->with(['program', 'department']);
+            ->where('status', '!=', 'draft');
 
         if ($filterDept) {
             $query->where('department_id', $filterDept);
@@ -253,79 +312,10 @@ class ReportsController extends Controller
             }
         }
 
-        $records = $query->orderBy('program_id')->latest('submitted_at')->get();
-
-        $filename = sprintf(
-            'LOA-Records-%s-%s.csv',
-            $filterAy ?: 'All-AY',
-            $filterSemester ?: 'All-Sem'
-        );
-
-        $headers = [
-            'Content-Type'        => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
-            'Pragma'              => 'no-cache',
-            'Cache-Control'       => 'must-revalidate, post-check=0, pre-check=0',
-            'Expires'             => '0',
+        return [
+            'query'          => $query,
+            'filterAy'       => $filterAy,
+            'filterSemester' => $filterSemester,
         ];
-
-        return response()->stream(function () use ($records) {
-            $handle = fopen('php://output', 'w');
-            // Write UTF-8 BOM so Excel opens accents and special characters cleanly
-            fwrite($handle, "\xEF\xBB\xBF");
-
-            // CSV Header Row (Item 5 & 6)
-            fputcsv($handle, [
-                'Control Number',
-                'Student ID',
-                'Last Name',
-                'First Name',
-                'Middle Name',
-                'Full Name',
-                'Program / Course',
-                'Department',
-                'Year Level',
-                'Academic Year',
-                'Semester',
-                'Date Filed',
-                'Effective Date',
-                'Expected Return Date',
-                'Status',
-                'Returned Date',
-                'Reason',
-            ]);
-
-            foreach ($records as $loa) {
-                $statusText = match ($loa->status) {
-                    'approved'     => $loa->isOverdue() ? 'Exceeded Leave' : ($loa->returned_at ? 'Returned' : 'Approved'),
-                    'submitted'    => 'Under Review',
-                    'rejected'     => 'Rejected',
-                    'discontinued' => 'Discontinued',
-                    default        => ucfirst($loa->status),
-                };
-
-                fputcsv($handle, [
-                    $loa->control_number,
-                    $loa->student_id,
-                    $loa->last_name,
-                    $loa->first_name,
-                    $loa->middle_name ?? '',
-                    $loa->full_name,
-                    $loa->program?->name ?? '—',
-                    $loa->department?->name ?? '—',
-                    $loa->year_level ?? '—',
-                    $loa->academic_year ?? '—',
-                    $loa->semester?->label() ?? '—',
-                    $loa->submitted_at?->format('Y-m-d') ?? '—',
-                    $loa->start_date?->format('Y-m-d') ?? '—',
-                    $loa->return_date?->format('Y-m-d') ?? '—',
-                    $statusText,
-                    $loa->returned_at?->format('Y-m-d') ?? '',
-                    $loa->reason ?? '',
-                ]);
-            }
-
-            fclose($handle);
-        }, 200, $headers);
     }
 }
