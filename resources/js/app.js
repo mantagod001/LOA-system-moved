@@ -595,6 +595,7 @@ if (grammarBox) {
     const keepBtn = grammarBox.querySelector('[data-grammar-keep]');
     const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
     const url = grammarBox.getAttribute('data-grammar-url');
+    const reasonPurpose = grammarBox.getAttribute('data-reason-purpose') || 'leave';
 
     const setStatus = (text, isError = false) => {
         if (!status) return;
@@ -631,7 +632,7 @@ if (grammarBox) {
                     'X-CSRF-TOKEN': csrf,
                     'X-Requested-With': 'XMLHttpRequest',
                 },
-                body: JSON.stringify({ text, mode: 'paraphrase' }),
+                body: JSON.stringify({ text, mode: 'paraphrase', purpose: reasonPurpose }),
             });
             clearTimeout(waitTimer);
 

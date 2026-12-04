@@ -14,7 +14,7 @@
         @if ($isUpdate)
             Returning earlier than your declared return date? Enter the student number from your approved leave. After email verification, select your new earlier return date.
         @elseif ($isExtension)
-            Enter the student number and email address from your approved leave. Both must match. After email verification, the extension form is pre-filled from that leave.
+            Enter the student number from your approved leave. Your verified leave email will auto-fill, and after verification the extension form is pre-filled from that leave.
         @else
             Enter your Student ID number, First name, and Last name as officially enrolled. We will verify your record against the SASO student directory before sending your verification code.
         @endif

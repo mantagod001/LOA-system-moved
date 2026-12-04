@@ -14,7 +14,7 @@
         @if ($isUpdate)
             Academic details stay as on your approved leave. Pick an earlier return date (at least one month from your original start date). Your updated leave is reviewed by the Department Head, SASO, and Campus Director.
         @elseif ($isExtension)
-            Academic details stay as on the approved leave. Pick a new return date (up to one extra year after the current end date). The leave extension is reviewed by the Department Head, SASO, and Campus Director.
+            Academic details stay as on the approved leave. Pick a new return date (minimum 1 month extension; up to 12 months total from your original start date across all leaves). The leave extension is reviewed by the Department Head, SASO, and Campus Director.
         @else
             @if (!empty($officialPrefill))
                 Your student number and name are filled from the official list. Complete the rest of the form. <strong>Leave may not exceed one year</strong> from the start date.

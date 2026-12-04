@@ -6,7 +6,9 @@ use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Mail\StaffInvitationMail;
 use App\Models\Department;
+use App\Models\LoaRequest;
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
@@ -101,7 +103,7 @@ class UserController extends Controller
             'first_name'    => $validated['first_name'],
             'middle_name'   => $validated['middle_name'] ?? null,
             'last_name'     => $validated['last_name'],
-            'email'         => $validated['email'],
+            'email'         => strtolower($validated['email']),
             'password'      => bcrypt(\Illuminate\Support\Str::random(32)),
             'role'          => $validated['role'],
             'department_id' => $role?->needsDepartment() ? $validated['department_id'] : null,
@@ -177,11 +179,14 @@ class UserController extends Controller
         ];
 
         $emailChanged = false;
-        if (! $user->isActivated() && isset($validated['email']) && $validated['email'] !== $user->email) {
-            $attributes['email'] = $validated['email'];
-            $attributes['invitation_token'] = null;
-            $attributes['invitation_sent_at'] = null;
-            $emailChanged = true;
+        if (! $user->isActivated() && isset($validated['email'])) {
+            $normalizedEmail = strtolower($validated['email']);
+            if ($normalizedEmail !== strtolower($user->email)) {
+                $attributes['email'] = $normalizedEmail;
+                $attributes['invitation_token'] = null;
+                $attributes['invitation_sent_at'] = null;
+                $emailChanged = true;
+            }
         }
 
         $user->update($attributes);
@@ -208,8 +213,34 @@ class UserController extends Controller
             return back()->withErrors(['delete' => 'You cannot remove the last Administrator.']);
         }
 
+        $hasLoaHistory = LoaRequest::query()
+            ->where(function ($query) use ($user) {
+                $query->where('dept_head_by', $user->id)
+                    ->orWhere('saso_by', $user->id)
+                    ->orWhere('registrar_by', $user->id)
+                    ->orWhere('guidance_by', $user->id)
+                    ->orWhere('campus_director_by', $user->id)
+                    ->orWhere('rejected_by', $user->id);
+            })
+            ->exists();
+
+        if ($hasLoaHistory) {
+            return back()->withErrors([
+                'delete' => "Cannot remove {$user->name} because they are recorded as a reviewing officer on existing LOA application(s).",
+            ]);
+        }
+
         $name = $user->name;
-        $user->delete();
+
+        try {
+            $user->delete();
+        } catch (QueryException $e) {
+            report($e);
+
+            return back()->withErrors([
+                'delete' => "Cannot remove {$user->name} because their account is referenced by existing LOA records.",
+            ]);
+        }
 
         return redirect()
             ->route('admin.users.index')

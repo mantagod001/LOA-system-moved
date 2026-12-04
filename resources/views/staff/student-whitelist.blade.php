@@ -29,12 +29,6 @@
         </form>
     </div>
 
-    @if (session('status'))
-        <div class="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
-            {{ session('status') }}
-        </div>
-    @endif
-
     <div class="overflow-hidden rounded-2xl border border-maroon-900/10 bg-white shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-maroon-900/10 px-5 py-4">
             <div>

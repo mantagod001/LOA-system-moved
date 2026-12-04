@@ -5,9 +5,13 @@ namespace Tests\Feature;
 use App\Enums\UserRole;
 use App\Mail\StaffInvitationMail;
 use App\Models\Department;
+use App\Models\LoaAccessToken;
+use App\Models\LoaRequest;
+use App\Models\Program;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class AdminUserManagementTest extends TestCase
@@ -177,5 +181,63 @@ class AdminUserManagementTest extends TestCase
             ->assertRedirect(route('admin.users.index'));
 
         $this->assertSame(UserRole::SasoOfficer, $extraAdmin->fresh()->role);
+    }
+
+    public function test_admin_store_lowercases_email_and_destroy_blocks_staff_with_loa_history(): void
+    {
+        Mail::fake();
+
+        $this->actingAs($this->admin)
+            ->post(route('admin.users.store'), [
+                'first_name' => 'Mixed',
+                'last_name'  => 'Case',
+                'email'      => 'Mixed.Case@Gmail.COM',
+                'role'       => UserRole::Guidance->value,
+            ])
+            ->assertRedirect(route('admin.users.index'));
+
+        $this->assertDatabaseHas('users', [
+            'email' => 'mixed.case@gmail.com',
+        ]);
+
+        $dh = User::factory()->create([
+            'role'          => UserRole::DepartmentHead,
+            'department_id' => $this->dcs->id,
+        ]);
+
+        $prog = Program::query()->where('department_id', $this->dcs->id)->firstOrFail();
+
+        $token = LoaAccessToken::create([
+            'student_id' => '2024-00011',
+            'full_name'  => 'Test Student',
+            'email'      => 'student@gmail.com',
+            'token_hash' => hash('sha256', Str::random(40)),
+            'expires_at' => now()->addHours(24),
+        ]);
+
+        LoaRequest::create([
+            'loa_access_token_id' => $token->id,
+            'student_id'          => '2024-00011',
+            'full_name'           => 'Test Student',
+            'email'               => 'student@gmail.com',
+            'department_id'       => $this->dcs->id,
+            'program_id'          => $prog->id,
+            'year_level'          => $prog->code . '-1st',
+            'start_date'          => now()->addDays(5)->toDateString(),
+            'return_date'         => now()->addMonths(2)->toDateString(),
+            'reason'              => 'Medical leave for recovery.',
+            'parent_full_name'    => 'Parent Name',
+            'parent_relationship' => 'Parent',
+            'parent_phone'        => '+639171234567',
+            'status'              => 'submitted',
+            'submitted_at'        => now(),
+            'dept_head_by'        => $dh->id,
+        ]);
+
+        $this->actingAs($this->admin)
+            ->delete(route('admin.users.destroy', $dh))
+            ->assertSessionHasErrors('delete');
+
+        $this->assertDatabaseHas('users', ['id' => $dh->id]);
     }
 }
