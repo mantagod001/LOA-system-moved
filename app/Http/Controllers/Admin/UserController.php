@@ -15,14 +15,61 @@ use Illuminate\View\View;
 
 class UserController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $search = trim((string) $request->query('search', ''));
+        $roleFilter = (string) $request->query('role', '');
+        $statusFilter = (string) $request->query('status', '');
+
+        $expiryCutoff = now()->subHours(48);
+
+        $counts = [
+            'total'   => User::query()->count(),
+            'active'  => User::query()->whereNotNull('invitation_accepted_at')->count(),
+            'pending' => User::query()->whereNull('invitation_accepted_at')->count(),
+            'expired' => User::query()
+                ->whereNull('invitation_accepted_at')
+                ->whereNotNull('invitation_sent_at')
+                ->where('invitation_sent_at', '<', $expiryCutoff)
+                ->count(),
+        ];
+
         $users = User::query()
             ->with('department')
+            ->when($search !== '', function ($query) use ($search) {
+                $like = '%' . addcslashes($search, '%_\\') . '%';
+                $query->where(function ($sub) use ($like) {
+                    $sub->where('name', 'like', $like)
+                        ->orWhere('email', 'like', $like);
+                });
+            })
+            ->when(UserRole::tryFrom($roleFilter) !== null, function ($query) use ($roleFilter) {
+                $query->where('role', $roleFilter);
+            })
+            ->when($statusFilter === 'active', function ($query) {
+                $query->whereNotNull('invitation_accepted_at');
+            })
+            ->when($statusFilter === 'pending', function ($query) {
+                $query->whereNull('invitation_accepted_at');
+            })
+            ->when($statusFilter === 'expired', function ($query) use ($expiryCutoff) {
+                $query->whereNull('invitation_accepted_at')
+                    ->whereNotNull('invitation_sent_at')
+                    ->where('invitation_sent_at', '<', $expiryCutoff);
+            })
             ->orderBy('name')
             ->get();
 
-        return view('admin.users.index', compact('users'));
+        return view('admin.users.index', [
+            'users'   => $users,
+            'roles'   => UserRole::cases(),
+            'counts'  => $counts,
+            'filters' => [
+                'search' => $search,
+                'role'   => $roleFilter,
+                'status' => $statusFilter,
+            ],
+        ]);
     }
 
     public function create(): View
@@ -74,8 +121,12 @@ class UserController extends Controller
             ->with('status', "Invitation sent to {$user->email}.");
     }
 
-    public function edit(User $user): View
+    public function edit(User $user): View|RedirectResponse
     {
+        if ($user->id === auth()->id()) {
+            return redirect()->route('staff.profile');
+        }
+
         return view('admin.users.edit', [
             'invitee'     => $user,
             'roles'       => UserRole::cases(),
@@ -85,14 +136,13 @@ class UserController extends Controller
 
     public function update(Request $request, User $user): RedirectResponse
     {
-        // Prevent editing your own role or the last Administrator
         if ($user->id === auth()->id()) {
             return back()->withErrors(['role' => 'You cannot edit your own account here.']);
         }
 
         $role = UserRole::tryFrom((string) $request->input('role'));
 
-        $validated = $request->validate([
+        $rules = [
             'first_name'    => ['required', 'string', 'max:100'],
             'middle_name'   => ['nullable', 'string', 'max:100'],
             'last_name'     => ['required', 'string', 'max:100'],
@@ -102,25 +152,60 @@ class UserController extends Controller
                 'nullable',
                 'exists:departments,id',
             ],
-        ]);
+        ];
 
-        $user->update([
+        if (! $user->isActivated()) {
+            $rules['email'] = ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)];
+        }
+
+        $validated = $request->validate($rules);
+
+        if (
+            $user->role->is(UserRole::Administrator)
+            && ! $role?->is(UserRole::Administrator)
+            && User::query()->where('role', UserRole::Administrator->value)->count() <= 1
+        ) {
+            return back()->withInput()->withErrors(['role' => 'You cannot change the role of the last Administrator.']);
+        }
+
+        $attributes = [
             'first_name'    => $validated['first_name'],
             'middle_name'   => $validated['middle_name'] ?? null,
             'last_name'     => $validated['last_name'],
             'role'          => $validated['role'],
             'department_id' => $role?->needsDepartment() ? $validated['department_id'] : null,
-        ]);
+        ];
+
+        $emailChanged = false;
+        if (! $user->isActivated() && isset($validated['email']) && $validated['email'] !== $user->email) {
+            $attributes['email'] = $validated['email'];
+            $attributes['invitation_token'] = null;
+            $attributes['invitation_sent_at'] = null;
+            $emailChanged = true;
+        }
+
+        $user->update($attributes);
+
+        $message = $emailChanged
+            ? "{$user->name}'s account and email have been updated. Use Resend or Get Link to send a fresh invitation."
+            : "{$user->name}'s account has been updated.";
 
         return redirect()
             ->route('admin.users.index')
-            ->with('status', "{$user->name}'s account has been updated.");
+            ->with('status', $message);
     }
 
     public function destroy(User $user): RedirectResponse
     {
         if ($user->id === auth()->id()) {
             return back()->withErrors(['delete' => 'You cannot delete your own account.']);
+        }
+
+        if (
+            $user->role->is(UserRole::Administrator)
+            && User::query()->where('role', UserRole::Administrator->value)->count() <= 1
+        ) {
+            return back()->withErrors(['delete' => 'You cannot remove the last Administrator.']);
         }
 
         $name = $user->name;

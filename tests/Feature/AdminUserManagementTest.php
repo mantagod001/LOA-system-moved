@@ -1,0 +1,181 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\UserRole;
+use App\Mail\StaffInvitationMail;
+use App\Models\Department;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
+use Tests\TestCase;
+
+class AdminUserManagementTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $admin;
+    private Department $dcs;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed();
+
+        $this->admin = User::factory()->create([
+            'first_name' => 'Admin',
+            'last_name'  => 'Tester',
+            'role'       => UserRole::Administrator,
+        ]);
+
+        $this->dcs = Department::query()->where('code', 'DCS')->firstOrFail();
+    }
+
+    public function test_index_renders_summary_scope_filters_and_self_profile_link(): void
+    {
+        $dh = User::factory()->create([
+            'first_name'    => 'Maria',
+            'last_name'     => 'Santos',
+            'role'          => UserRole::DepartmentHead,
+            'department_id' => $this->dcs->id,
+        ]);
+
+        $pendingExpired = User::factory()->create([
+            'first_name'             => 'Juan',
+            'last_name'              => 'Cruz',
+            'role'                   => UserRole::SasoOfficer,
+            'invitation_sent_at'     => now()->subHours(50),
+            'invitation_accepted_at' => null,
+        ]);
+
+        $this->actingAs($this->admin)
+            ->get(route('admin.users.index'))
+            ->assertOk()
+            ->assertSeeText('Total Staff')
+            ->assertSeeText('Active Accounts')
+            ->assertSeeText('Pending Invites')
+            ->assertSeeText('Role & Scope')
+            ->assertSeeText('Campus-wide')
+            ->assertSeeText($this->dcs->name)
+            ->assertSeeText('Invite expired')
+            ->assertSeeText('My Profile')
+            ->assertSeeText($dh->name)
+            ->assertSeeText($pendingExpired->name);
+
+        $this->actingAs($this->admin)
+            ->get(route('admin.users.index', ['status' => 'expired']))
+            ->assertOk()
+            ->assertSeeText($pendingExpired->name)
+            ->assertDontSeeText($dh->name);
+
+        $this->actingAs($this->admin)
+            ->get(route('admin.users.index', ['role' => UserRole::DepartmentHead->value, 'search' => 'Maria']))
+            ->assertOk()
+            ->assertSeeText($dh->name)
+            ->assertDontSeeText($pendingExpired->name);
+    }
+
+    public function test_admin_can_invite_staff_with_non_evsu_email(): void
+    {
+        Mail::fake();
+
+        $this->actingAs($this->admin)
+            ->post(route('admin.users.store'), [
+                'first_name' => 'Personal',
+                'last_name'  => 'Email',
+                'email'      => 'staff.member@gmail.com',
+                'role'       => UserRole::Guidance->value,
+            ])
+            ->assertRedirect(route('admin.users.index'));
+
+        $this->assertDatabaseHas('users', [
+            'email'         => 'staff.member@gmail.com',
+            'role'          => UserRole::Guidance->value,
+            'department_id' => null,
+        ]);
+
+        Mail::assertSent(StaffInvitationMail::class, function (StaffInvitationMail $mail) {
+            return $mail->hasTo('staff.member@gmail.com');
+        });
+    }
+
+    public function test_edit_own_account_redirects_to_profile(): void
+    {
+        $this->actingAs($this->admin)
+            ->get(route('admin.users.edit', $this->admin))
+            ->assertRedirect(route('staff.profile'));
+    }
+
+    public function test_pending_user_email_can_be_updated_and_invalidates_old_token(): void
+    {
+        $pending = User::factory()->create([
+            'first_name'             => 'Typo',
+            'last_name'              => 'User',
+            'email'                  => 'typo@gmail.com',
+            'role'                   => UserRole::Registrar,
+            'invitation_token'       => hash('sha256', str_repeat('a', 48)),
+            'invitation_sent_at'     => now()->subHour(),
+            'invitation_accepted_at' => null,
+        ]);
+
+        $this->actingAs($this->admin)
+            ->patch(route('admin.users.update', $pending), [
+                'first_name' => 'Fixed',
+                'last_name'  => 'User',
+                'email'      => 'fixed@gmail.com',
+                'role'       => UserRole::Registrar->value,
+            ])
+            ->assertRedirect(route('admin.users.index'));
+
+        $pending->refresh();
+        $this->assertSame('fixed@gmail.com', $pending->email);
+        $this->assertNull($pending->invitation_token);
+        $this->assertNull($pending->invitation_sent_at);
+    }
+
+    public function test_active_user_email_remains_locked_on_update(): void
+    {
+        $active = User::factory()->create([
+            'first_name'             => 'Active',
+            'last_name'              => 'Staff',
+            'email'                  => 'locked@evsu.edu.ph',
+            'role'                   => UserRole::SasoOfficer,
+            'invitation_accepted_at' => now(),
+        ]);
+
+        $this->actingAs($this->admin)
+            ->patch(route('admin.users.update', $active), [
+                'first_name' => 'Active',
+                'last_name'  => 'Updated',
+                'email'      => 'hacked@gmail.com',
+                'role'       => UserRole::SasoOfficer->value,
+            ])
+            ->assertRedirect(route('admin.users.index'));
+
+        $active->refresh();
+        $this->assertSame('locked@evsu.edu.ph', $active->email);
+        $this->assertSame('Active Updated', $active->name);
+    }
+
+    public function test_admin_cannot_delete_self_and_can_demote_extra_admin(): void
+    {
+        $this->actingAs($this->admin)
+            ->delete(route('admin.users.destroy', $this->admin))
+            ->assertSessionHasErrors('delete');
+
+        $extraAdmin = User::factory()->create([
+            'role' => UserRole::Administrator,
+        ]);
+
+        $this->actingAs($this->admin)
+            ->patch(route('admin.users.update', $extraAdmin), [
+                'first_name' => $extraAdmin->first_name,
+                'last_name'  => $extraAdmin->last_name,
+                'role'       => UserRole::SasoOfficer->value,
+            ])
+            ->assertRedirect(route('admin.users.index'));
+
+        $this->assertSame(UserRole::SasoOfficer, $extraAdmin->fresh()->role);
+    }
+}

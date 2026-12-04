@@ -32,4 +32,16 @@ enum UserRole: string
     {
         return $this === $other;
     }
+
+    public function badgeClass(): string
+    {
+        return match ($this) {
+            self::Administrator => 'bg-purple-100 text-purple-800 border-purple-300',
+            self::DepartmentHead => 'bg-blue-100 text-blue-800 border-blue-300',
+            self::SasoOfficer => 'bg-amber-100 text-amber-800 border-amber-300',
+            self::CampusDirector => 'bg-emerald-100 text-emerald-800 border-emerald-300',
+            self::Registrar => 'bg-teal-100 text-teal-800 border-teal-300',
+            self::Guidance => 'bg-sky-100 text-sky-800 border-sky-300',
+        };
+    }
 }

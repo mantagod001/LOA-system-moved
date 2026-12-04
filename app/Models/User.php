@@ -75,6 +75,14 @@ class User extends Authenticatable
         return $this->invitation_sent_at !== null && $this->invitation_accepted_at === null;
     }
 
+    /** Whether a pending invitation has passed the 48-hour expiry window. */
+    public function isInvitationExpired(): bool
+    {
+        return ! $this->isActivated()
+            && $this->invitation_sent_at !== null
+            && $this->invitation_sent_at->lt(now()->subHours(48));
+    }
+
     /**
      * Generate a plain invitation token, store its SHA-256 hash, return the plain token.
      * The plain token is placed in the invite URL — the hash is what we store.

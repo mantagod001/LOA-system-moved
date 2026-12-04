@@ -7,15 +7,7 @@
 @php
     $parts    = explode(' ', trim($invitee->name));
     $initials = strtoupper(($parts[0][0] ?? 'U') . (end($parts)[0] ?? ''));
-    $roleColor = match ($invitee->role) {
-        \App\Enums\UserRole::Administrator  => 'bg-purple-100 text-purple-800 border-purple-300',
-        \App\Enums\UserRole::DepartmentHead => 'bg-blue-100 text-blue-800 border-blue-300',
-        \App\Enums\UserRole::SasoOfficer    => 'bg-amber-100 text-amber-800 border-amber-300',
-        \App\Enums\UserRole::CampusDirector => 'bg-emerald-100 text-emerald-800 border-emerald-300',
-        \App\Enums\UserRole::Registrar      => 'bg-teal-100 text-teal-800 border-teal-300',
-        \App\Enums\UserRole::Guidance       => 'bg-sky-100 text-sky-800 border-sky-300',
-        default                             => 'bg-gray-100 text-gray-700 border-gray-300',
-    };
+    $roleColor = $invitee->role->badgeClass();
 @endphp
 
 <div class="grid grid-cols-1 gap-5 lg:grid-cols-3">
@@ -46,14 +38,18 @@
                         <dd>
                             @if ($invitee->isActivated())
                                 <span class="rounded-full border border-emerald-600 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">Active</span>
+                            @elseif ($invitee->isInvitationExpired())
+                                <span class="rounded-full border border-red-400 bg-red-50 px-2.5 py-0.5 text-xs font-semibold text-red-700">Invite expired</span>
                             @else
                                 <span class="rounded-full border border-amber-500 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700">Pending invite</span>
                             @endif
                         </dd>
                     </div>
                     <div class="flex items-center justify-between">
-                        <dt class="text-xs text-maroon-900/50">Department</dt>
-                        <dd class="text-xs font-medium text-maroon-950">{{ $invitee->department?->name ?? '—' }}</dd>
+                        <dt class="text-xs text-maroon-900/50">Scope</dt>
+                        <dd class="text-xs font-medium text-maroon-950">
+                            {{ $invitee->role->needsDepartment() ? ($invitee->department?->name ?? 'Unassigned') : 'Campus-wide' }}
+                        </dd>
                     </div>
                     <div class="flex items-center justify-between">
                         <dt class="text-xs text-maroon-900/50">Member since</dt>
@@ -67,22 +63,16 @@
     {{-- ── Right: edit form ────────────────────────────────────────────────── --}}
     <div class="space-y-5 lg:col-span-2">
 
-        @if (session('status'))
-            <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
-                {{ session('status') }}
-            </div>
-        @endif
-
-        @if ($errors->has('role'))
-            <div class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-                {{ $errors->first('role') }}
-            </div>
-        @endif
-
         <div class="rounded-2xl border border-maroon-900/10 bg-white shadow-sm">
             <div class="border-b border-maroon-900/8 px-5 py-3.5">
                 <p class="text-sm font-semibold text-maroon-950">Account Details</p>
-                <p class="mt-0.5 text-xs text-maroon-900/50">Email address cannot be changed after account creation.</p>
+                <p class="mt-0.5 text-xs text-maroon-900/50">
+                    @if ($invitee->isActivated())
+                        Email address is locked after account activation.
+                    @else
+                        You can update name, role, or correct the email before the user activates their account.
+                    @endif
+                </p>
             </div>
             <div class="px-5 py-5">
                 <form method="POST" action="{{ route('admin.users.update', $invitee) }}" class="space-y-4">
@@ -112,9 +102,18 @@
                         </div>
                     </div>
                     <div>
-                        <label class="block text-xs font-medium text-maroon-900 mb-1">Email address</label>
-                        <input type="text" value="{{ $invitee->email }}" disabled
-                               class="w-full rounded-xl border border-maroon-900/10 bg-maroon-50 px-3 py-2.5 text-sm text-maroon-900/50 cursor-not-allowed">
+                        <label for="email" class="block text-xs font-medium text-maroon-900 mb-1">Email address</label>
+                        @if ($invitee->isActivated())
+                            <input id="email" type="email" value="{{ $invitee->email }}" disabled
+                                   class="w-full rounded-xl border border-maroon-900/10 bg-maroon-50 px-3 py-2.5 text-sm text-maroon-900/50 cursor-not-allowed">
+                            <p class="mt-1 text-xs text-maroon-900/50">Locked once the staff member has activated their account.</p>
+                        @else
+                            <input id="email" name="email" type="email" required
+                                   value="{{ old('email', $invitee->email) }}"
+                                   class="w-full rounded-xl border border-maroon-900/15 bg-cream-50 px-3 py-2.5 text-sm text-maroon-950 outline-none focus:ring-2 focus:ring-maroon-700 @error('email') border-red-400 bg-red-50 @enderror">
+                            <p class="mt-1 text-xs text-maroon-900/50">Editable while the invite is pending. Changing it invalidates the old link — use Resend or Get Link afterward.</p>
+                            @error('email') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                        @endif
                     </div>
 
                     {{-- Role + Department side by side --}}

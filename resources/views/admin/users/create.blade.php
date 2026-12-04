@@ -36,11 +36,12 @@
                     </div>
                 </div>
                 <div>
-                    <label for="email" class="block text-xs font-medium text-maroon-900 mb-1">EVSU email</label>
+                    <label for="email" class="block text-xs font-medium text-maroon-900 mb-1">Email address</label>
                     <input id="email" name="email" type="email"
                            value="{{ old('email') }}" required
-                           placeholder="name@evsu.edu.ph"
+                           placeholder="e.g. name@evsu.edu.ph or name@gmail.com"
                            class="w-full rounded-xl border border-maroon-900/15 bg-cream-50 px-3 py-2.5 text-sm text-maroon-950 outline-none focus:ring-2 focus:ring-maroon-700 @error('email') border-red-400 bg-red-50 @enderror">
+                    <p class="mt-1 text-xs text-maroon-900/50">Works with EVSU or personal email addresses. Must be unique.</p>
                     @error('email')
                         <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
                     @enderror
