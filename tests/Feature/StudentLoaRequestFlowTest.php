@@ -26,17 +26,18 @@ class StudentLoaRequestFlowTest extends TestCase
             ->assertOk()
             ->assertSee('Request LOA')
             ->assertSee('Extend leave')
+            ->assertSee('Update leave')
             ->assertSee('Staff login')
             ->assertSeeText('They do not approve the leave.')
-            ->assertSeeText('Seven days before your return date, you receive an email')
-            ->assertSeeText('Staff later mark that the student returned')
+            ->assertSeeText('Seven days before your return date, you receive a reminder email')
+            ->assertSeeText('Certificate of Return PDF')
             ->assertSee('Ask about LOA')
             ->assertSee('Choose a question')
+            ->assertSee('How long can a leave of absence last?')
+            ->assertSee('How do I get my Certificate of Return?')
             ->assertSee('If it is not approved')
-            ->assertSee('A new leave goes to the Department Head, then SASO, then the Campus Director.')
-            ->assertSee('Documents are optional.')
-            ->assertSee('choose Check LOA Status')
-            ->assertSee('The email does not enroll you and does not extend the leave.');
+            ->assertSee('Supporting documents are optional.')
+            ->assertSee('Check LOA Status');
     }
 
     public function test_signed_in_staff_do_not_see_the_student_help_chat(): void

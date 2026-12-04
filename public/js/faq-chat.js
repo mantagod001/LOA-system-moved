@@ -35,6 +35,18 @@
         addMessage(entry.answer, false);
     }
 
+    var stopWords = {
+        a: true, an: true, and: true, are: true, can: true, do: true, does: true,
+        for: true, get: true, how: true, i: true, if: true, in: true, is: true,
+        it: true, my: true, not: true, of: true, on: true, or: true, the: true,
+        to: true, what: true, when: true, where: true, which: true, who: true,
+        why: true, will: true, with: true
+    };
+
+    function escapeRegex(value) {
+        return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+
     function match(text) {
         var query = text.toLowerCase();
         var best = null;
@@ -42,12 +54,24 @@
 
         entries.forEach(function (entry) {
             var score = 0;
-            entry.keywords.forEach(function (keyword) {
-                var pattern = new RegExp('(^|[^a-z0-9])' + keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^a-z0-9]|$)');
+            (entry.keywords || []).forEach(function (keyword) {
+                var pattern = new RegExp('(^|[^a-z0-9])' + escapeRegex(keyword.toLowerCase()) + '([^a-z0-9]|$)');
                 if (pattern.test(query)) {
-                    score += keyword.length;
+                    score += keyword.length * 2;
                 }
             });
+
+            // Also check meaningful words in the question text as a secondary signal
+            (entry.question || '').toLowerCase().split(/[^a-z0-9]+/).forEach(function (word) {
+                if (word.length < 3 || stopWords[word]) {
+                    return;
+                }
+                var pattern = new RegExp('(^|[^a-z0-9])' + escapeRegex(word) + '([^a-z0-9]|$)');
+                if (pattern.test(query)) {
+                    score += word.length;
+                }
+            });
+
             if (score > bestScore) {
                 best = entry;
                 bestScore = score;
@@ -113,7 +137,7 @@
         var entry = match(text);
         if (!entry) {
             addMessage(text, true);
-            addMessage('Choose a question from the list. You can ask how to check status, what to attach, what happens if it is not approved, or how to resubmit.', false);
+            addMessage('Choose a question from the list, or ask about requesting an LOA, duration limits (1–12 months), extending or returning early, checking status, Certificate of Return, or resubmitting.', false);
             return;
         }
         addMessage(text, true);
