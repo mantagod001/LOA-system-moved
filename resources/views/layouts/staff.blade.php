@@ -40,7 +40,7 @@
                 },
             };
         </script>
-        <link rel="stylesheet" href="{{ asset('css/theme.css') }}">
+        <link rel="stylesheet" href="{{ asset('css/theme.css') }}?v={{ filemtime(public_path('css/theme.css')) }}">
     @endif
 </head>
 @php
@@ -221,7 +221,7 @@
     </div>
 
     @unless (file_exists(public_path('build/manifest.json')) || file_exists(public_path('hot')))
-        <script src="{{ asset('js/ui.js') }}"></script>
+        <script src="{{ asset('js/ui.js') }}?v={{ filemtime(public_path('js/ui.js')) }}"></script>
     @endunless
     @stack('scripts')
 </body>

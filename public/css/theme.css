@@ -1,10 +1,12 @@
 html {
     scroll-behavior: smooth;
-    height: 100%;
+    min-height: 100%;
+    background: #fdf7f4;
 }
 
 body {
-    min-height: 100%;
+    min-height: 100vh;
+    min-height: 100dvh;
     background: #fdf7f4;
     color: #2b070d;
     font-family: Outfit, ui-sans-serif, system-ui, sans-serif;

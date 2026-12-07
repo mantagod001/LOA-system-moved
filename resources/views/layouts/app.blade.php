@@ -40,7 +40,7 @@
                 },
             };
         </script>
-        <link rel="stylesheet" href="{{ asset('css/theme.css') }}">
+        <link rel="stylesheet" href="{{ asset('css/theme.css') }}?v={{ filemtime(public_path('css/theme.css')) }}">
     @endif
 </head>
 <body class="flex min-h-screen flex-col bg-cream-50 font-sans antialiased text-maroon-950">

@@ -19,14 +19,19 @@
     --color-gold-500: #c4a35a;
 }
 
-html {
-    scroll-behavior: smooth;
-}
+@layer base {
+    html {
+        scroll-behavior: smooth;
+        min-height: 100%;
+        background: var(--color-cream-50);
+    }
 
-body {
-    min-height: 100%;
-    background: var(--color-cream-50);
-    color: var(--color-maroon-950);
+    body {
+        min-height: 100vh;
+        min-height: 100dvh;
+        background: var(--color-cream-50);
+        color: var(--color-maroon-950);
+    }
 }
 
 .hero-panel {
