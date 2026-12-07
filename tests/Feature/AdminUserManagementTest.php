@@ -10,6 +10,7 @@ use App\Models\LoaRequest;
 use App\Models\Program;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -138,28 +139,54 @@ class AdminUserManagementTest extends TestCase
         $this->assertNull($pending->invitation_sent_at);
     }
 
-    public function test_active_user_email_remains_locked_on_update(): void
+    public function test_active_user_email_can_be_updated_uniquely_and_clears_sessions(): void
     {
+        $other = User::factory()->create([
+            'email' => 'taken@gmail.com',
+        ]);
+
         $active = User::factory()->create([
             'first_name'             => 'Active',
             'last_name'              => 'Staff',
-            'email'                  => 'locked@evsu.edu.ph',
+            'email'                  => 'old.staff@evsu.edu.ph',
             'role'                   => UserRole::SasoOfficer,
             'invitation_accepted_at' => now(),
         ]);
 
+        DB::table('sessions')->insert([
+            'id'            => Str::random(40),
+            'user_id'       => $active->id,
+            'ip_address'    => '127.0.0.1',
+            'user_agent'    => 'PHPUnit',
+            'payload'       => base64_encode('test'),
+            'last_activity' => time(),
+        ]);
+
+        // Duplicate email belonging to another user is rejected.
+        $this->actingAs($this->admin)
+            ->patch(route('admin.users.update', $active), [
+                'first_name' => 'Active',
+                'last_name'  => 'Staff',
+                'email'      => 'TAKEN@GMAIL.COM',
+                'role'       => UserRole::SasoOfficer->value,
+            ])
+            ->assertSessionHasErrors('email');
+
+        // Updating to a unique email succeeds, normalizes case, preserves activation, and clears old sessions.
         $this->actingAs($this->admin)
             ->patch(route('admin.users.update', $active), [
                 'first_name' => 'Active',
                 'last_name'  => 'Updated',
-                'email'      => 'hacked@gmail.com',
+                'email'      => 'New.Staff@Gmail.com',
                 'role'       => UserRole::SasoOfficer->value,
             ])
             ->assertRedirect(route('admin.users.index'));
 
         $active->refresh();
-        $this->assertSame('locked@evsu.edu.ph', $active->email);
+        $this->assertSame('new.staff@gmail.com', $active->email);
         $this->assertSame('Active Updated', $active->name);
+        $this->assertTrue($active->isActivated());
+        $this->assertSame(0, DB::table('sessions')->where('user_id', $active->id)->count());
     }
 
     public function test_admin_cannot_delete_self_and_can_demote_extra_admin(): void
@@ -176,6 +203,7 @@ class AdminUserManagementTest extends TestCase
             ->patch(route('admin.users.update', $extraAdmin), [
                 'first_name' => $extraAdmin->first_name,
                 'last_name'  => $extraAdmin->last_name,
+                'email'      => $extraAdmin->email,
                 'role'       => UserRole::SasoOfficer->value,
             ])
             ->assertRedirect(route('admin.users.index'));

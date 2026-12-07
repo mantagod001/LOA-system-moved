@@ -11,6 +11,7 @@ use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -84,6 +85,12 @@ class UserController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        if ($request->has('email')) {
+            $request->merge([
+                'email' => strtolower(trim((string) $request->input('email'))),
+            ]);
+        }
+
         $role = UserRole::tryFrom((string) $request->input('role'));
 
         $validated = $request->validate([
@@ -142,25 +149,26 @@ class UserController extends Controller
             return back()->withErrors(['role' => 'You cannot edit your own account here.']);
         }
 
+        if ($request->has('email')) {
+            $request->merge([
+                'email' => strtolower(trim((string) $request->input('email'))),
+            ]);
+        }
+
         $role = UserRole::tryFrom((string) $request->input('role'));
 
-        $rules = [
+        $validated = $request->validate([
             'first_name'    => ['required', 'string', 'max:100'],
             'middle_name'   => ['nullable', 'string', 'max:100'],
             'last_name'     => ['required', 'string', 'max:100'],
+            'email'         => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'role'          => ['required', Rule::in(array_map(fn (UserRole $r) => $r->value, UserRole::cases()))],
             'department_id' => [
                 Rule::requiredIf($role?->needsDepartment() ?? false),
                 'nullable',
                 'exists:departments,id',
             ],
-        ];
-
-        if (! $user->isActivated()) {
-            $rules['email'] = ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)];
-        }
-
-        $validated = $request->validate($rules);
+        ]);
 
         if (
             $user->role->is(UserRole::Administrator)
@@ -178,22 +186,29 @@ class UserController extends Controller
             'department_id' => $role?->needsDepartment() ? $validated['department_id'] : null,
         ];
 
-        $emailChanged = false;
-        if (! $user->isActivated() && isset($validated['email'])) {
-            $normalizedEmail = strtolower($validated['email']);
-            if ($normalizedEmail !== strtolower($user->email)) {
-                $attributes['email'] = $normalizedEmail;
+        $wasActivated = $user->isActivated();
+        $normalizedEmail = strtolower($validated['email']);
+        $emailChanged = $normalizedEmail !== strtolower($user->email);
+
+        if ($emailChanged) {
+            $attributes['email'] = $normalizedEmail;
+            if (! $wasActivated) {
                 $attributes['invitation_token'] = null;
                 $attributes['invitation_sent_at'] = null;
-                $emailChanged = true;
             }
         }
 
         $user->update($attributes);
 
-        $message = $emailChanged
-            ? "{$user->name}'s account and email have been updated. Use Resend or Get Link to send a fresh invitation."
-            : "{$user->name}'s account has been updated.";
+        if ($emailChanged && $wasActivated) {
+            DB::table('sessions')->where('user_id', $user->id)->delete();
+        }
+
+        $message = match (true) {
+            $emailChanged && ! $wasActivated => "{$user->name}'s account and email have been updated. Use Resend or Get Link to send a fresh invitation.",
+            $emailChanged && $wasActivated   => "{$user->name}'s login email has been updated to {$user->email}. Let them know to sign in with the new address.",
+            default                          => "{$user->name}'s account has been updated.",
+        };
 
         return redirect()
             ->route('admin.users.index')

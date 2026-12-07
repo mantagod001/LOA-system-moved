@@ -68,9 +68,9 @@
                 <p class="text-sm font-semibold text-maroon-950">Account Details</p>
                 <p class="mt-0.5 text-xs text-maroon-900/50">
                     @if ($invitee->isActivated())
-                        Email address is locked after account activation.
+                        Update account details, login email, or role assignment.
                     @else
-                        You can update name, role, or correct the email before the user activates their account.
+                        Update name, role, or email before the user activates their account.
                     @endif
                 </p>
             </div>
@@ -103,17 +103,17 @@
                     </div>
                     <div>
                         <label for="email" class="block text-xs font-medium text-maroon-900 mb-1">Email address</label>
-                        @if ($invitee->isActivated())
-                            <input id="email" type="email" value="{{ $invitee->email }}" disabled
-                                   class="w-full rounded-xl border border-maroon-900/10 bg-maroon-50 px-3 py-2.5 text-sm text-maroon-900/50 cursor-not-allowed">
-                            <p class="mt-1 text-xs text-maroon-900/50">Locked once the staff member has activated their account.</p>
-                        @else
-                            <input id="email" name="email" type="email" required
-                                   value="{{ old('email', $invitee->email) }}"
-                                   class="w-full rounded-xl border border-maroon-900/15 bg-cream-50 px-3 py-2.5 text-sm text-maroon-950 outline-none focus:ring-2 focus:ring-maroon-700 @error('email') border-red-400 bg-red-50 @enderror">
-                            <p class="mt-1 text-xs text-maroon-900/50">Editable while the invite is pending. Changing it invalidates the old link — use Resend or Get Link afterward.</p>
-                            @error('email') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
-                        @endif
+                        <input id="email" name="email" type="email" required
+                               value="{{ old('email', $invitee->email) }}"
+                               class="w-full rounded-xl border border-maroon-900/15 bg-cream-50 px-3 py-2.5 text-sm text-maroon-950 outline-none focus:ring-2 focus:ring-maroon-700 @error('email') border-red-400 bg-red-50 @enderror">
+                        <p class="mt-1 text-xs text-maroon-900/50">
+                            @if ($invitee->isActivated())
+                                Changing this updates their login and notification email immediately. Active sessions will be signed out.
+                            @else
+                                Changing this before activation clears any previous invite link — use Resend or Get Link afterward.
+                            @endif
+                        </p>
+                        @error('email') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                     </div>
 
                     {{-- Role + Department side by side --}}
