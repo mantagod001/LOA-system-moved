@@ -19,7 +19,7 @@ class LoaOutcomeNoticeMail extends Mailable
     public function __construct(
         public LoaRequest $loa,
         public User $recipient,
-        public string $outcome,
+        public string $outcome = 'approved',
     ) {
         $this->recordUrl = route('staff.loa.show', $this->loa);
     }
@@ -30,15 +30,8 @@ class LoaOutcomeNoticeMail extends Mailable
             ? 'Early Return Update'
             : ($this->loa->isExtension() ? 'Leave Extension' : 'LOA Request');
 
-        $outcomeLabel = match ($this->outcome) {
-            'approved'     => 'Approved',
-            'rejected'     => 'Not Approved',
-            'discontinued' => 'Discontinued',
-            default        => ucfirst($this->outcome),
-        };
-
         return new Envelope(
-            subject: "{$kind} {$outcomeLabel} — {$this->loa->control_number} | For Office Record",
+            subject: "{$kind} Approved — {$this->loa->control_number} | For Office Record",
         );
     }
 

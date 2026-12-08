@@ -2,46 +2,13 @@
     $kindLabel = $loa->isUpdate()
         ? 'Early Return Update'
         : ($loa->isExtension() ? 'Leave Extension Request' : 'Leave of Absence Request');
-
-    $outcomeTitle = match ($outcome) {
-        'approved'     => 'Approved',
-        'rejected'     => 'Not Approved',
-        'discontinued' => 'Discontinued',
-        default        => ucfirst($outcome),
-    };
-
-    $badgeStyle = match ($outcome) {
-        'approved'     => 'background-color:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;',
-        'rejected'     => 'background-color:#fef2f2;color:#991b1b;border:1px solid #fecaca;',
-        default        => 'background-color:#f3f4f6;color:#374151;border:1px solid #d1d5db;',
-    };
-
-    $summaryLine = match ($outcome) {
-        'approved'     => 'has received final approval from the Campus Director. Please update your office records accordingly.',
-        'rejected'     => 'was not approved during review. This notice is sent for your office records.',
-        'discontinued' => 'has been marked as discontinued / withdrawn. Please update your office records accordingly.',
-        default        => 'has been updated. Please check your office records.',
-    };
-
-    $detailReason = match ($outcome) {
-        'rejected'     => $loa->rejection_reason,
-        'discontinued' => $loa->discontinuation_reason,
-        default        => null,
-    };
-
-    $actedBy = match ($outcome) {
-        'approved'     => $loa->campusDirectorActor?->name,
-        'rejected'     => $loa->rejectedByActor?->name,
-        'discontinued' => $loa->discontinuedByActor?->name,
-        default        => null,
-    };
 @endphp
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ $kindLabel }} {{ $outcomeTitle }} — LeaveFlow</title>
+    <title>{{ $kindLabel }} Approved — LeaveFlow</title>
 </head>
 <body style="margin:0;padding:0;background-color:#f6ebe6;font-family:Arial,Helvetica,sans-serif;color:#2b070d;">
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f6ebe6;padding:32px 12px;">
@@ -53,7 +20,7 @@
                     <tr>
                         <td style="background-color:#4a0e18;padding:28px 32px;">
                             <p style="margin:0;font-size:12px;letter-spacing:0.16em;text-transform:uppercase;color:#d4b36a;">EVSU Ormoc Campus · For Office Record</p>
-                            <h1 style="margin:8px 0 0;font-size:22px;line-height:1.3;color:#fdf7f4;font-weight:700;">{{ $kindLabel }} — {{ $outcomeTitle }}</h1>
+                            <h1 style="margin:8px 0 0;font-size:22px;line-height:1.3;color:#fdf7f4;font-weight:700;">{{ $kindLabel }} — Approved</h1>
                         </td>
                     </tr>
 
@@ -62,7 +29,7 @@
                         <td style="padding:24px 32px 0;">
                             <p style="margin:0 0 6px;font-size:13px;color:#8a1c30;text-transform:uppercase;letter-spacing:0.1em;">Control Number</p>
                             <p style="margin:0 0 10px;font-family:monospace;font-size:22px;font-weight:700;color:#4a0e18;letter-spacing:0.05em;">{{ $loa->control_number }}</p>
-                            <span style="display:inline-block;padding:4px 12px;border-radius:999px;font-size:12px;font-weight:700;{{ $badgeStyle }}">{{ $outcomeTitle }}</span>
+                            <span style="display:inline-block;padding:4px 12px;border-radius:999px;font-size:12px;font-weight:700;background-color:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;">Approved</span>
                         </td>
                     </tr>
 
@@ -76,7 +43,7 @@
                                 Dear <strong>{{ $recipient->name }}</strong>,
                             </p>
                             <p style="margin:0 0 16px;font-size:15px;line-height:1.7;color:#2b070d;">
-                                This is an automated notice that a student’s <strong>{{ strtolower($kindLabel) }}</strong> {{ $summaryLine }} No approval action is required from your office.
+                                This is an automated notice that a student’s <strong>{{ strtolower($kindLabel) }}</strong> has received final approval from the Campus Director. Please update your office records accordingly (no approval action is required from your office).
                             </p>
                         </td>
                     </tr>
@@ -103,16 +70,10 @@
                                         {{ $loa->start_date?->format('M j, Y') }} — {{ $loa->return_date?->format('M j, Y') }}
                                     </td>
                                 </tr>
-                                @if ($actedBy)
+                                @if ($loa->campusDirectorActor?->name)
                                     <tr>
-                                        <td style="padding:4px 0;font-size:13px;color:#8a1c30;vertical-align:top;">Processed by</td>
-                                        <td style="padding:4px 0;font-size:13px;color:#2b070d;font-weight:600;">{{ $actedBy }}</td>
-                                    </tr>
-                                @endif
-                                @if (filled($detailReason))
-                                    <tr>
-                                        <td style="padding:4px 0;font-size:13px;color:#8a1c30;vertical-align:top;">Reason</td>
-                                        <td style="padding:4px 0;font-size:13px;color:#2b070d;">{{ $detailReason }}</td>
+                                        <td style="padding:4px 0;font-size:13px;color:#8a1c30;vertical-align:top;">Final approval</td>
+                                        <td style="padding:4px 0;font-size:13px;color:#2b070d;font-weight:600;">{{ $loa->campusDirectorActor->name }}</td>
                                     </tr>
                                 @endif
                             </table>

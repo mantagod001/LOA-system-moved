@@ -1154,7 +1154,7 @@ class ApprovalPipelineTest extends TestCase
         });
     }
 
-    public function test_registrar_and_guidance_receive_outcome_emails_with_direct_link_for_approved_rejected_and_discontinued(): void
+    public function test_registrar_and_guidance_receive_email_with_direct_link_only_on_final_approval(): void
     {
         // Clear seeded Registrar/Guidance so we only inspect our test accounts.
         User::query()->whereIn('role', [UserRole::Registrar->value, UserRole::Guidance->value])->delete();
@@ -1191,48 +1191,26 @@ class ApprovalPipelineTest extends TestCase
             });
         }
         Mail::assertNotSent(LoaOutcomeNoticeMail::class, fn (LoaOutcomeNoticeMail $mail) => $mail->hasTo($pendingRegistrar->email));
+    }
 
-        // 2) Rejection: notifies Registrar & Guidance with Not Approved + reason + direct link.
+    public function test_registrar_and_guidance_do_not_receive_email_on_rejection_or_discontinuation(): void
+    {
+        $dcsDh = User::factory()->create(['role' => UserRole::DepartmentHead, 'department_id' => $this->dcs->id]);
+        $saso = User::factory()->create(['role' => UserRole::SasoOfficer]);
+
         Mail::fake();
+
         $rejectedLoa = $this->createSubmittedLoa($this->dcs, $this->bsit);
         $this->actingAs($dcsDh)->post(route('staff.loa.reject', $rejectedLoa), [
             'reason' => 'Incomplete supporting documents.',
         ])->assertRedirect();
-        $rejectedUrl = route('staff.loa.show', $rejectedLoa);
 
-        foreach ([$registrar, $guidance] as $recipient) {
-            Mail::assertSent(LoaOutcomeNoticeMail::class, function (LoaOutcomeNoticeMail $mail) use ($recipient, $rejectedLoa, $rejectedUrl) {
-                $html = $mail->render();
-                return $mail->hasTo($recipient->email)
-                    && $mail->loa->is($rejectedLoa)
-                    && $mail->outcome === 'rejected'
-                    && $mail->recordUrl === $rejectedUrl
-                    && str_contains($mail->envelope()->subject, 'Not Approved')
-                    && str_contains($html, 'Incomplete supporting documents.')
-                    && str_contains($html, $rejectedUrl);
-            });
-        }
-
-        // 3) Discontinued: notifies Registrar & Guidance with Discontinued + reason + direct link.
-        Mail::fake();
         $discontinuedLoa = $this->createSubmittedLoa($this->dcs, $this->bsit);
         $this->actingAs($saso)->post(route('staff.loa.discontinue', $discontinuedLoa), [
             'reason' => 'Student withdrew request.',
         ])->assertRedirect();
-        $discontinuedUrl = route('staff.loa.show', $discontinuedLoa);
 
-        foreach ([$registrar, $guidance] as $recipient) {
-            Mail::assertSent(LoaOutcomeNoticeMail::class, function (LoaOutcomeNoticeMail $mail) use ($recipient, $discontinuedLoa, $discontinuedUrl) {
-                $html = $mail->render();
-                return $mail->hasTo($recipient->email)
-                    && $mail->loa->is($discontinuedLoa)
-                    && $mail->outcome === 'discontinued'
-                    && $mail->recordUrl === $discontinuedUrl
-                    && str_contains($mail->envelope()->subject, 'Discontinued')
-                    && str_contains($html, 'Student withdrew request.')
-                    && str_contains($html, $discontinuedUrl);
-            });
-        }
+        Mail::assertNotSent(LoaOutcomeNoticeMail::class);
     }
 
     private function seedLoas(int $dcsCount, int $dteCount): void
