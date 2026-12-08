@@ -29,25 +29,35 @@ class ForgotPasswordController extends Controller
             'email' => ['required', 'email', 'max:255'],
         ]);
 
-        $email = strtolower($validated['email']);
-        [$reset, $plainToken, $plainOtp] = StaffPasswordReset::issue($email, $request->ip());
+        $email = strtolower(trim($validated['email']));
 
         $user = User::query()
             ->whereRaw('LOWER(email) = ?', [$email])
-            ->whereNotNull('invitation_accepted_at')
             ->first();
 
-        if ($user) {
-            try {
-                Mail::to($user->email)->send(new StaffPasswordOtpMail($plainOtp, $user->email));
-            } catch (\Throwable $e) {
-                report($e);
-                $reset->delete();
+        if (! $user) {
+            return back()
+                ->withInput()
+                ->withErrors(['email' => 'No registered staff account was found with that email address.']);
+        }
 
-                return back()
-                    ->withInput()
-                    ->withErrors(['email' => 'We could not send the verification code right now. Please try again in a moment.']);
-            }
+        if ($user->invitation_accepted_at === null) {
+            return back()
+                ->withInput()
+                ->withErrors(['email' => 'This staff account has not been activated yet. Please open your invitation link or contact the System Administrator to resend it.']);
+        }
+
+        [$reset, $plainToken, $plainOtp] = StaffPasswordReset::issue($email, $request->ip());
+
+        try {
+            Mail::to($user->email)->send(new StaffPasswordOtpMail($plainOtp, $user->email));
+        } catch (\Throwable $e) {
+            report($e);
+            $reset->delete();
+
+            return back()
+                ->withInput()
+                ->withErrors(['email' => 'We could not send the verification code right now. Please try again in a moment.']);
         }
 
         return redirect()

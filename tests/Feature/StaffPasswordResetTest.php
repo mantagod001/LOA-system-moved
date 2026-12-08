@@ -22,21 +22,24 @@ class StaffPasswordResetTest extends TestCase
             ->assertSee('Forgot password?');
     }
 
-    public function test_unknown_email_does_not_send_otp_but_still_shows_verify_page(): void
+    public function test_unknown_email_does_not_send_otp_or_proceed_to_verify_page(): void
     {
         Mail::fake();
 
-        $this->post(route('password.request.store'), [
-            'email' => 'nobody@evsu.edu.ph',
-        ])->assertRedirect();
+        $this->from(route('password.request'))
+            ->post(route('password.request.store'), [
+                'email' => 'nobody@evsu.edu.ph',
+            ])
+            ->assertRedirect(route('password.request'))
+            ->assertSessionHasErrors(['email']);
 
         Mail::assertNothingSent();
-        $this->assertDatabaseHas('staff_password_resets', [
+        $this->assertDatabaseMissing('staff_password_resets', [
             'email' => 'nobody@evsu.edu.ph',
         ]);
     }
 
-    public function test_pending_invite_does_not_receive_otp(): void
+    public function test_pending_invite_does_not_receive_otp_or_proceed_to_verify_page(): void
     {
         Mail::fake();
 
@@ -45,11 +48,17 @@ class StaffPasswordResetTest extends TestCase
             'invitation_accepted_at' => null,
         ]);
 
-        $this->post(route('password.request.store'), [
-            'email' => 'pending@evsu.edu.ph',
-        ])->assertRedirect();
+        $this->from(route('password.request'))
+            ->post(route('password.request.store'), [
+                'email' => 'pending@evsu.edu.ph',
+            ])
+            ->assertRedirect(route('password.request'))
+            ->assertSessionHasErrors(['email']);
 
         Mail::assertNothingSent();
+        $this->assertDatabaseMissing('staff_password_resets', [
+            'email' => 'pending@evsu.edu.ph',
+        ]);
     }
 
     public function test_activated_staff_resets_password_with_otp_then_link(): void
