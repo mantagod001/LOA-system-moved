@@ -873,6 +873,86 @@ class StudentLoaRequestFlowTest extends TestCase
         ]);
     }
 
+    public function test_reused_email_from_another_approved_loa_shows_clear_email_conflict_error(): void
+    {
+        Mail::fake();
+        $this->seed();
+
+        $department = Department::query()->where('code', 'DCS')->firstOrFail();
+        $program    = Program::query()->where('code', 'BSIT')->firstOrFail();
+
+        $approvedToken = LoaAccessToken::create([
+            'student_id'   => '2023-1111',
+            'full_name'    => 'First Student',
+            'email'        => 'shared@gmail.com',
+            'token_hash'   => LoaAccessToken::hashPlainToken(\Illuminate\Support\Str::random(40)),
+            'expires_at'   => now()->subDay(),
+            'used_at'      => now()->subWeek(),
+            'otp_verified' => true,
+        ]);
+
+        LoaRequest::create([
+            'loa_access_token_id'    => $approvedToken->id,
+            'control_number'         => 'EVSU-OC-LOA-2026-1111',
+            'student_id'             => '2023-1111',
+            'first_name'             => 'First',
+            'last_name'              => 'Student',
+            'full_name'              => 'First Student',
+            'email'                  => 'shared@gmail.com',
+            'department_id'          => $department->id,
+            'program_id'             => $program->id,
+            'status'                 => 'approved',
+            'dept_head_status'       => \App\Enums\ApprovalStageStatus::Approved,
+            'saso_status'            => \App\Enums\ApprovalStageStatus::Approved,
+            'campus_director_status' => \App\Enums\ApprovalStageStatus::Approved,
+        ]);
+
+        // Second student verifies identity, then enters the email already linked to 2023-1111's approved LOA
+        $this->listStudent('', '2024-2222', 'Second', '', 'Student');
+        $this->post(route('student.identity.store'), [
+            'student_id' => '2024-2222',
+            'first_name' => 'Second',
+            'last_name'  => 'Student',
+        ])->assertRedirect(route('student.identity.email'));
+
+        $otpResponse = $this->post(route('student.identity.email.store'), [
+            'email' => 'shared@gmail.com',
+        ]);
+        $otpResponse->assertSessionHasErrors('email');
+        $this->assertStringContainsString('EVSU-OC-LOA-2026-1111', session('errors')->first('email'));
+        $this->assertStringContainsString('different email address', session('errors')->first('email'));
+
+        // Defensive check: if a form token already existed with that email, submitting also reports the email conflict clearly
+        [$t2, $plain2] = LoaAccessToken::issueForEmail('shared@gmail.com', [
+            'student_id' => '2024-2222',
+            'first_name' => 'Second',
+            'last_name'  => 'Student',
+        ], '127.0.0.1');
+        $t2->update(['otp_verified' => true]);
+
+        $this->get(route('student.form.show', $plain2))->assertOk();
+        $this->post(route('student.form.store', $plain2), [
+            'student_id'          => '2024-2222',
+            'first_name'          => 'Second',
+            'last_name'           => 'Student',
+            'department_id'       => $department->id,
+            'program_id'          => $program->id,
+            'year_level'          => 'BSIT-1st',
+            'academic_year'       => '2026-2027',
+            'semester'            => 'first',
+            'start_date'          => now()->addDays(5)->toDateString(),
+            'return_date'         => now()->addMonths(2)->toDateString(),
+            'reason'              => 'Medical recovery leave.',
+            'parent_first_name'   => 'Parent',
+            'parent_last_name'    => 'Student',
+            'parent_relationship' => 'mother',
+            'parent_phone'        => '917-111-2222',
+        ])->assertSessionHasErrors('student_id');
+
+        $this->assertStringContainsString('EVSU-OC-LOA-2026-1111', session('errors')->first('student_id'));
+        $this->assertStringContainsString('shared@gmail.com', session('errors')->first('student_id'));
+    }
+
     private function listStudent(string $email, string $studentId, string $first, string $middle, string $last): void
     {
         StudentWhitelist::query()->create([

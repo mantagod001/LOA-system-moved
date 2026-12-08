@@ -1245,6 +1245,20 @@ class LoaRequest extends Model
             ->first();
     }
 
+    public static function approvedBlockReason(string $studentId, string $email): ?string
+    {
+        $approved = static::latestApprovedFor($studentId, $email);
+        if (! $approved) {
+            return null;
+        }
+
+        if ($approved->student_id === $studentId) {
+            return "Student number {$studentId} already has an approved leave ({$approved->control_number}). Use Extend leave if you need more time.";
+        }
+
+        return "The email ({$email}) is already linked to another active approved leave ({$approved->control_number}). Please use a different email address for this student.";
+    }
+
     public static function approvedMatchingIdAndEmail(string $studentId, string $email): ?self
     {
         return static::query()

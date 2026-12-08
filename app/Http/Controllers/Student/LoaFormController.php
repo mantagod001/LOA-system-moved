@@ -161,10 +161,10 @@ class LoaFormController extends Controller
                     ->withErrors(['student_id' => 'This student number already has an active LOA request. Only one request is allowed at a time.']);
             }
 
-            if (LoaRequest::latestApprovedFor($validated['student_id'], $loa->email)) {
+            if ($approvedReason = LoaRequest::approvedBlockReason($validated['student_id'], $loa->email)) {
                 return back()
                     ->withInput()
-                    ->withErrors(['student_id' => 'This student number already has an approved leave. Use Extend leave if you need more time.']);
+                    ->withErrors(['student_id' => $approvedReason]);
             }
         }
 

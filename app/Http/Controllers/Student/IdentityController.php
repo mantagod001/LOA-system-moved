@@ -199,6 +199,10 @@ class IdentityController extends Controller
             return back()->withInput()->withErrors(['email' => 'This email already has an active LOA request link. Please check your inbox.']);
         }
 
+        if ($approvedReason = LoaRequest::approvedBlockReason($verified['student_id'], $email)) {
+            return back()->withInput()->withErrors(['email' => $approvedReason]);
+        }
+
         [$accessToken, $plainToken, $plainOtp] = LoaAccessToken::issueForEmail($email, [
             'student_id'  => $verified['student_id'],
             'first_name'  => $verified['first_name'],
