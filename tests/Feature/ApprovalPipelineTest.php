@@ -810,11 +810,57 @@ class ApprovalPipelineTest extends TestCase
         $loa = $this->createSubmittedLoa($this->dcs, $this->bsit);
         $guidance = User::factory()->create(['role' => UserRole::Guidance]);
 
+        $this->actingAs($guidance)
+            ->get(route('staff.loa.show', $loa))
+            ->assertOk()
+            ->assertDontSeeText('Mark as Discontinued');
+
         $response = $this->actingAs($guidance)
             ->post(route('staff.loa.discontinue', $loa), ['reason' => 'Guidance attempt'])
             ->assertForbidden();
 
         $this->assertStringContainsString('Guidance counselors do not have permission to discontinue LOA applications.', $response->content());
+    }
+
+    public function test_campus_director_registrar_and_admin_cannot_discontinue_loa(): void
+    {
+        $loa = $this->createSubmittedLoa($this->dcs, $this->bsit);
+
+        foreach ([
+            UserRole::CampusDirector,
+            UserRole::Registrar,
+            UserRole::Administrator,
+        ] as $role) {
+            $staff = User::factory()->create(['role' => $role]);
+
+            $this->actingAs($staff)
+                ->get(route('staff.loa.show', $loa))
+                ->assertOk()
+                ->assertDontSeeText('Mark as Discontinued');
+
+            $this->actingAs($staff)
+                ->post(route('staff.loa.discontinue', $loa), ['reason' => 'Not permitted'])
+                ->assertForbidden();
+        }
+
+        $this->assertSame('submitted', $loa->fresh()->status);
+    }
+
+    public function test_own_dept_dh_and_saso_see_discontinue_button(): void
+    {
+        $loa = $this->createSubmittedLoa($this->dcs, $this->bsit);
+        $dcsHead = User::factory()->create([
+            'role' => UserRole::DepartmentHead,
+            'department_id' => $this->dcs->id,
+        ]);
+        $saso = User::factory()->create(['role' => UserRole::SasoOfficer]);
+
+        foreach ([$dcsHead, $saso] as $staff) {
+            $this->actingAs($staff)
+                ->get(route('staff.loa.show', $loa))
+                ->assertOk()
+                ->assertSeeText('Mark as Discontinued');
+        }
     }
 
     public function test_pipeline_extension_tab_filters_extensions(): void

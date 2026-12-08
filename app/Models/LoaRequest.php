@@ -999,10 +999,7 @@ class LoaRequest extends Model
         }
 
         return match ($user->role) {
-            UserRole::Administrator,
-            UserRole::SasoOfficer,
-            UserRole::CampusDirector,
-            UserRole::Registrar    => true,
+            UserRole::SasoOfficer => true,
             UserRole::DepartmentHead => $user->department_id
                 && (int) $user->department_id === (int) $this->department_id,
             default => false,

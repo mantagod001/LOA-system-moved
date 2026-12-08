@@ -180,16 +180,11 @@ class LoaRequestPolicy
             return Response::allow();
         }
 
-        if (in_array($user->role, [
-            UserRole::Administrator,
-            UserRole::SasoOfficer,
-            UserRole::CampusDirector,
-            UserRole::Registrar,
-        ], true)) {
+        if ($user->role === UserRole::SasoOfficer) {
             return Response::allow();
         }
 
-        return Response::deny('Your account role does not have permission to mark LOA requests as discontinued.');
+        return Response::deny('Only SASO Officers and the student’s Department Head can mark LOA requests as discontinued.');
     }
 
     public function markReturned(User $user, LoaRequest $loaRequest): bool
