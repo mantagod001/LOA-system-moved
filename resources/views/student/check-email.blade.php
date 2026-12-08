@@ -1,4 +1,9 @@
-@php $isExtension = $isExtension ?? false; @endphp
+@php
+    $isExtension = $isExtension ?? false;
+    $isUpdate = $isUpdate ?? false;
+    $flowName = $isUpdate ? 'early return update' : ($isExtension ? 'leave extension' : 'LOA');
+    $buttonLabel = $isUpdate ? 'Open update form' : ($isExtension ? 'Open extension form' : 'Open LOA form');
+@endphp
 @extends('layouts.app')
 
 @section('title', 'Check your email')
@@ -6,8 +11,8 @@
 @section('content')
 <x-page-shell eyebrow="Link sent" title="Check your email">
     <x-slot:lead>
-        We sent a private {{ $isExtension ? 'leave extension' : 'LOA' }} form link to <strong>{{ session('email') }}</strong>.
-        Open that message and click <strong>{{ $isExtension ? 'Open extension form' : 'Open LOA form' }}</strong>. Use the button the same day you receive the email.
+        We sent a private {{ $flowName }} form link to <strong>{{ session('email') }}</strong>.
+        Open that message and click <strong>{{ $buttonLabel }}</strong>. Use the button within 24 hours of receiving the email.
     </x-slot:lead>
 
     <div class="space-y-4 rounded-2xl border border-maroon-900/10 bg-white p-6 sm:p-8">
@@ -19,7 +24,7 @@
         </div>
 
         <p class="text-base leading-relaxed text-maroon-800/80">
-            Check your inbox and spam folder. The email comes from <strong>EVSU OCC LOA</strong>.
+            Check your inbox and spam folder. Look for an email from <strong>LeaveFlow</strong>.
         </p>
 
         <ul class="space-y-2 text-sm text-maroon-800/70">
@@ -41,17 +46,17 @@
             </li>
         </ul>
 
-        <div class="flex flex-wrap gap-4 pt-2">
+        <div class="border-t border-maroon-900/10 pt-4 flex flex-wrap items-center justify-between gap-4">
             @php
                 $startOverRoute = 'student.identity';
-                if (!empty($isUpdate)) {
+                if ($isUpdate) {
                     $startOverRoute = 'student.update';
-                } elseif (!empty($isExtension)) {
+                } elseif ($isExtension) {
                     $startOverRoute = 'student.extend';
                 }
             @endphp
             <a href="{{ route($startOverRoute) }}" class="text-sm font-semibold text-maroon-700 underline underline-offset-2">Request a new link</a>
-            <a href="{{ route('home') }}" class="text-sm font-semibold text-maroon-700">Back to home</a>
+            <a href="{{ route('home') }}" class="text-sm font-semibold text-maroon-700 hover:text-maroon-900">Back to home</a>
         </div>
     </div>
 </x-page-shell>

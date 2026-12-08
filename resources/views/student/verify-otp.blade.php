@@ -1,4 +1,8 @@
-@php $isExtension = $isExtension ?? false; @endphp
+@php
+    $isExtension = $isExtension ?? false;
+    $isUpdate = $isUpdate ?? false;
+    $flowLabel = $isUpdate ? 'early return update' : ($isExtension ? 'leave extension' : 'LOA');
+@endphp
 @extends('layouts.app')
 
 @section('title', 'Enter verification code')
@@ -7,7 +11,7 @@
 <x-page-shell eyebrow="Verification · Enter code" title="Enter your code">
     <x-slot:lead>
         We sent a 6-digit code to <strong>{{ $email }}</strong>.
-        Enter it below to verify your email. Once verified, we'll send your {{ $isExtension ? 'leave extension' : 'LOA' }} form link to that address.
+        Enter it below to verify your email. Once verified, we'll send your {{ $flowLabel }} form link to that address.
         The code expires in <strong>10 minutes</strong>.
     </x-slot:lead>
 
@@ -40,7 +44,7 @@
 
         <div class="border-t border-maroon-900/8 pt-4 text-sm text-maroon-800/70 space-y-2">
             <p><span class="font-semibold text-maroon-900">What happens next:</span> after this code is verified, we email your private form link. Open that link the same day.</p>
-            <p>Didn't receive the code? Check your spam folder. The email comes from <strong>EVSU OCC LOA</strong>.</p>
+            <p>Didn't receive the code? Check your spam folder. Look for an email from <strong>LeaveFlow</strong>.</p>
             <p>
                 Wrong email?
                 @php

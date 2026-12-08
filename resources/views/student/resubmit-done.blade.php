@@ -21,6 +21,36 @@
             </p>
         </div>
 
+        @if (!empty($loa))
+            <hr class="border-maroon-900/10">
+
+            <div>
+                <p class="mb-3 text-sm font-semibold text-maroon-900">Updated details</p>
+                <dl class="space-y-2 text-sm text-maroon-800/80">
+                    <div class="flex gap-2">
+                        <dt class="w-36 shrink-0 font-medium text-maroon-900">Student ID</dt>
+                        <dd>{{ $loa->student_id }}</dd>
+                    </div>
+                    <div class="flex gap-2">
+                        <dt class="w-36 shrink-0 font-medium text-maroon-900">Name</dt>
+                        <dd>{{ $loa->full_name }}</dd>
+                    </div>
+                    <div class="flex gap-2">
+                        <dt class="w-36 shrink-0 font-medium text-maroon-900">Department</dt>
+                        <dd>{{ $loa->department?->name ?? '—' }}</dd>
+                    </div>
+                    <div class="flex gap-2">
+                        <dt class="w-36 shrink-0 font-medium text-maroon-900">Program</dt>
+                        <dd>{{ $loa->program?->name ?? '—' }}</dd>
+                    </div>
+                    <div class="flex gap-2">
+                        <dt class="w-36 shrink-0 font-medium text-maroon-900">Leave period</dt>
+                        <dd>{{ $loa->start_date?->format('M j, Y') }} — {{ $loa->return_date?->format('M j, Y') }}</dd>
+                    </div>
+                </dl>
+            </div>
+        @endif
+
         <hr class="border-maroon-900/10">
 
         {{-- What happens next --}}
@@ -30,13 +60,15 @@
                 Offices that already approved this leave stay approved. The office that rejected it reviews again.
                 You will receive an email when there is a decision.
             </p>
-            <p class="mt-2 text-sm text-maroon-800/80">
-                Track your status anytime at
-                <a href="{{ route('student.status') }}" class="font-semibold text-maroon-700 underline underline-offset-2">Check LOA Status</a>.
-            </p>
         </div>
 
-        <a href="{{ route('home') }}" class="inline-flex pt-2 text-sm font-semibold text-maroon-700">Back to home</a>
+        <div class="border-t border-maroon-900/10 pt-4 flex flex-wrap items-center justify-between gap-3">
+            <a href="{{ route('student.status') }}"
+               class="inline-flex rounded-xl bg-maroon-800 px-4 py-2.5 text-sm font-semibold text-cream-50 hover:bg-maroon-700">
+                Check LOA Status
+            </a>
+            <a href="{{ route('home') }}" class="text-sm font-semibold text-maroon-700 hover:text-maroon-900">Back to home</a>
+        </div>
     </div>
 </x-page-shell>
 @endsection

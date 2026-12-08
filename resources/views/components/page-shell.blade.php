@@ -12,8 +12,8 @@
     ][$width] ?? 'max-w-xl';
 @endphp
 
-<section class="flex flex-1 items-center">
-    <div class="mx-auto w-full max-w-7xl px-4 py-12 sm:px-8 lg:px-10 lg:py-16">
+<section class="flex-1">
+    <div class="mx-auto w-full max-w-7xl px-4 pt-10 pb-14 sm:px-8 sm:pt-12 sm:pb-16 lg:px-10">
         <div class="mx-auto w-full {{ $maxWidth }}">
             @if ($eyebrow)
                 <p class="text-sm font-semibold uppercase tracking-[0.22em] text-maroon-600">{{ $eyebrow }}</p>

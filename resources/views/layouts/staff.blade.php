@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="min-h-full bg-cream-50">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -51,7 +51,7 @@
     $initials = strtoupper(($nameParts[0][0] ?? 'U') . (end($nameParts)[0] ?? ''));
     $activeRoute = request()->route()->getName() ?? '';
 @endphp
-<body class="min-h-screen bg-cream-50 font-sans antialiased text-maroon-950 md:flex">
+<body class="min-h-screen bg-cream-50 font-sans antialiased text-maroon-950 md:flex" style="min-height: 100dvh;">
     <aside class="hidden shrink-0 flex-col justify-between bg-gradient-to-b from-maroon-900 to-maroon-950 text-cream-50 md:flex md:w-64 md:min-h-screen md:sticky md:top-0">
         <div class="flex flex-col gap-6 px-4 py-6">
             <div class="rounded-lg bg-maroon-700 px-4 py-3 shadow-inner">
@@ -160,7 +160,7 @@
         </nav>
     </div>
 
-    <div class="flex min-h-screen flex-1 flex-col">
+    <div class="flex min-h-screen flex-1 flex-col" style="min-height: 100dvh;">
         @if (session('status'))
             <div class="mx-auto w-full max-w-7xl px-4 pt-4 sm:px-6 lg:px-8">
                 <div class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{{ session('status') }}</div>

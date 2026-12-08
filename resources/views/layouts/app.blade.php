@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="min-h-full bg-cream-50">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -43,7 +43,7 @@
         <link rel="stylesheet" href="{{ asset('css/theme.css') }}?v={{ filemtime(public_path('css/theme.css')) }}">
     @endif
 </head>
-<body class="flex min-h-screen flex-col bg-cream-50 font-sans antialiased text-maroon-950">
+<body class="flex min-h-screen flex-col bg-cream-50 font-sans antialiased text-maroon-950" style="min-height: 100dvh;">
     <header class="sticky top-0 z-40 border-b border-maroon-900/10 bg-maroon-900 text-cream-50">
         <div class="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-8 lg:px-10">
             <a href="{{ route('home') }}" class="rounded-md px-1 py-1 text-base font-semibold tracking-wide text-cream-50 hover:text-gold-400">

@@ -3,7 +3,15 @@
 @section('title', 'Request submitted')
 
 @section('content')
-<x-page-shell eyebrow="EVSU-SASO-F-040 · Submitted" title="Your LOA has been received" width="2xl">
+@php
+    $eyebrowLabel = $loa->isUpdate()
+        ? 'EVSU-SASO-F-040 · Early Return Submitted'
+        : ($loa->isExtension() ? 'EVSU-SASO-F-040 · Extension Submitted' : 'EVSU-SASO-F-040 · Submitted');
+    $titleLabel = $loa->isUpdate()
+        ? 'Your early return update has been received'
+        : ($loa->isExtension() ? 'Your leave extension has been received' : 'Your LOA has been received');
+@endphp
+<x-page-shell :eyebrow="$eyebrowLabel" :title="$titleLabel" width="2xl">
     <x-slot:lead>
         A confirmation has been sent to <strong>{{ $loa->email }}</strong> with a copy of your submitted details.
     </x-slot:lead>
@@ -74,21 +82,24 @@
         <div>
             <p class="mb-2 text-sm font-semibold text-maroon-900">What happens next</p>
             <p class="text-sm leading-relaxed text-maroon-800/80">
-                @if ($loa->isExtension())
+                @if ($loa->isUpdate())
+                    Your Department Head will review your early return update first, followed by the SASO Officer and Campus Director.
+                @elseif ($loa->isExtension())
                     Your Department Head will review your extension first, followed by the SASO Officer and Campus Director.
                 @else
                     Your Department Head will review your application first, followed by the SASO Officer and Campus Director.
                 @endif
                 You will receive an email update at each step. If your request is not approved, you will receive a link to resubmit with any corrections.
             </p>
-            <p class="mt-2 text-sm text-maroon-800/80">
-                You can also check your application status anytime at
-                <a href="{{ route('student.status') }}" class="font-semibold text-maroon-700 underline underline-offset-2">Check LOA Status</a>
-                using your control number above.
-            </p>
         </div>
 
-        <a href="{{ route('home') }}" class="inline-flex pt-2 text-sm font-semibold text-maroon-700">Back to home</a>
+        <div class="border-t border-maroon-900/10 pt-4 flex flex-wrap items-center justify-between gap-3">
+            <a href="{{ route('student.status') }}"
+               class="inline-flex rounded-xl bg-maroon-800 px-4 py-2.5 text-sm font-semibold text-cream-50 hover:bg-maroon-700">
+                Check LOA Status
+            </a>
+            <a href="{{ route('home') }}" class="text-sm font-semibold text-maroon-700 hover:text-maroon-900">Back to home</a>
+        </div>
     </div>
 </x-page-shell>
 @endsection

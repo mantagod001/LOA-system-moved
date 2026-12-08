@@ -163,7 +163,10 @@ class ResubmitController extends Controller
 
         return redirect()
             ->route('student.resubmit.done', $token)
-            ->with('control_number', $fresh->control_number);
+            ->with([
+                'control_number'     => $fresh->control_number,
+                'resubmitted_loa_id' => $fresh->id,
+            ]);
     }
 
     // ── Confirmation page ─────────────────────────────────────────────────────
@@ -177,8 +180,14 @@ class ResubmitController extends Controller
             return redirect()->route('home');
         }
 
+        $loaId = session('resubmitted_loa_id');
+        $loa = $loaId
+            ? LoaRequest::with(['department', 'program'])->find($loaId)
+            : null;
+
         return view('student.resubmit-done', [
             'control_number' => $controlNumber,
+            'loa'            => $loa,
         ]);
     }
 
