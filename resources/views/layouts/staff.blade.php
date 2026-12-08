@@ -213,9 +213,7 @@
         <footer class="border-t border-maroon-900/10 bg-white/60">
             <div class="mx-auto flex max-w-7xl flex-col gap-1 px-4 py-6 text-xs text-maroon-900/60 sm:px-6 lg:px-8 sm:flex-row sm:items-center sm:justify-between">
                 <p>LeaveFlow · Eastern Visayas State University — Ormoc Campus</p>
-                <p>
-                    [Role: {{ $user?->role->value }}@if ($user?->department_id) · Dept: {{ $user?->department->code ?? '?' }}@endif]
-                </p>
+                <p>Staff LOA Portal</p>
             </div>
         </footer>
     </div>

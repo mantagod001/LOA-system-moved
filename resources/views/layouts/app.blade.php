@@ -109,14 +109,7 @@
     <footer class="mt-auto border-t border-maroon-900/10 bg-maroon-950 text-cream-100">
         <div class="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-8 text-sm sm:px-8 lg:px-10 md:flex-row md:items-center md:justify-between">
             <p>LeaveFlow · Eastern Visayas State University — Ormoc Campus</p>
-            <div class="flex flex-col gap-1 md:items-end">
-                <p class="text-cream-100/70">Leave of Absence requests for students. Staff portal for review and approval.</p>
-                @auth
-                    <p class="text-xs text-cream-100/40">
-                        [Role: {{ auth()->user()->role->value }}@if (auth()->user()->department_id) · Dept: {{ auth()->user()->department->code ?? '?' }}@endif]
-                    </p>
-                @endauth
-            </div>
+            <p class="text-cream-100/70">Leave of Absence requests for students. Staff portal for review and approval.</p>
         </div>
     </footer>
     @unless (file_exists(public_path('build/manifest.json')) || file_exists(public_path('hot')))
