@@ -8,6 +8,7 @@ use App\Enums\UserRole;
 use App\Support\PersonName;
 use App\Mail\LoaApprovedMail;
 use App\Mail\LoaDiscontinuedMail;
+use App\Mail\LoaOutcomeNoticeMail;
 use App\Mail\LoaRejectedMail;
 use App\Mail\LoaResubmittedStaffMail;
 use App\Mail\LoaStaffNotificationMail;
@@ -857,6 +858,7 @@ class LoaRequest extends Model
             $this->refresh();
             $this->load(['department', 'program', 'deptHeadActor', 'sasoActor', 'campusDirectorActor']);
             OutboundMail::afterResponse($this->email, new LoaApprovedMail($this));
+            $this->notifyOutcomeRecordStaff('approved');
         } else {
             try {
                 $this->notifyPendingStageStaff();
@@ -907,6 +909,41 @@ class LoaRequest extends Model
         });
     }
 
+    /**
+     * Notify activated Registrar and Guidance accounts when an LOA reaches an outcome
+     * (approved, rejected, or discontinued) so they can update office records.
+     */
+    public function notifyOutcomeRecordStaff(string $outcome): void
+    {
+        try {
+            $fresh = $this->fresh([
+                'department',
+                'program',
+                'campusDirectorActor',
+                'rejectedByActor',
+                'discontinuedByActor',
+            ]);
+
+            if (! $fresh) {
+                return;
+            }
+
+            User::query()
+                ->whereIn('role', [UserRole::Registrar->value, UserRole::Guidance->value])
+                ->whereNotNull('invitation_accepted_at')
+                ->whereNotNull('email')
+                ->where('email', '!=', '')
+                ->each(function (User $staff) use ($fresh, $outcome) {
+                    OutboundMail::afterResponse(
+                        $staff->email,
+                        new LoaOutcomeNoticeMail($fresh, $staff, $outcome)
+                    );
+                });
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+
     public function markRejectedBy(User $user, ?string $reason = null): void
     {
         $stageKey = $this->roleStageKey($user);
@@ -948,6 +985,7 @@ class LoaRequest extends Model
         $this->load(['department', 'program', 'rejectedByActor']);
         $resubmitUrl = $plainToken ? url('/loa/resubmit/' . $plainToken) : null;
         OutboundMail::afterResponse($this->email, new LoaRejectedMail($this, $resubmitUrl));
+        $this->notifyOutcomeRecordStaff('rejected');
     }
 
     // ── Discontinuation ───────────────────────────────────────────────────────
@@ -987,6 +1025,7 @@ class LoaRequest extends Model
 
         $this->refresh();
         $this->load(['department', 'program', 'discontinuedByActor']);
+        $this->notifyOutcomeRecordStaff('discontinued');
 
         if (! filled($this->email)) {
             report(new \RuntimeException("LOA {$this->control_number} was discontinued but has no student email."));
