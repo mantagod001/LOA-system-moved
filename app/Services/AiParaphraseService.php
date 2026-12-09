@@ -40,9 +40,19 @@ STRICT RULES:
 Student draft: "{$text}"
 PROMPT;
 
-        $response = Http::timeout(20)
-            ->withHeaders(['Content-Type' => 'application/json'])
-            ->post("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={$apiKey}", [
+        $options = defined('CURLOPT_IPRESOLVE') && defined('CURL_IPRESOLVE_V4')
+            ? ['curl' => [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4]]
+            : [];
+
+        $response = Http::connectTimeout(8)
+            ->timeout(20)
+            ->withOptions($options)
+            ->retry(2, 250, fn (\Exception $e) => $e instanceof \Illuminate\Http\Client\ConnectionException, throw: false)
+            ->withHeaders([
+                'Content-Type'   => 'application/json',
+                'x-goog-api-key' => $apiKey,
+            ])
+            ->post('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent', [
                 'contents' => [
                     [
                         'parts' => [
