@@ -950,6 +950,81 @@ class ApprovalPipelineTest extends TestCase
             ->assertDontSeeText($rejectedLoa->control_number);
     }
 
+    public function test_pipeline_status_bar_includes_all_statuses_and_filters_table(): void
+    {
+        $saso = User::factory()->create(['role' => UserRole::SasoOfficer]);
+
+        $submitted = $this->createSubmittedLoa($this->dcs, $this->bsit);
+
+        $overdue = $this->createSubmittedLoa($this->dcs, $this->bsit);
+        $overdue->forceFill([
+            'status' => 'approved',
+            'return_date' => now()->subDays(5)->toDateString(),
+        ])->save();
+
+        $returned = $this->createSubmittedLoa($this->dcs, $this->bsit);
+        $returned->forceFill([
+            'status' => 'approved',
+            'return_date' => now()->subDays(3)->toDateString(),
+            'returned_at' => now(),
+            'returned_by' => $saso->id,
+        ])->save();
+
+        $didNotEnroll = $this->createSubmittedLoa($this->dcs, $this->bsit);
+        $didNotEnroll->forceFill([
+            'status' => 'approved',
+            'return_date' => now()->subDays(10)->toDateString(),
+            'did_not_enroll_at' => now(),
+            'did_not_enroll_by' => $saso->id,
+        ])->save();
+
+        $discontinued = $this->createSubmittedLoa($this->dcs, $this->bsit);
+        $discontinued->forceFill([
+            'status' => 'discontinued',
+            'discontinued_at' => now(),
+            'discontinued_by' => $saso->id,
+        ])->save();
+
+        $index = $this->actingAs($saso)->get(route('staff.pipeline'))->assertOk();
+        foreach ([
+            'All Applications',
+            'Under Review',
+            'Approved',
+            'Returned',
+            'Exceeded leave',
+            'Did not enroll',
+            'Rejected',
+            'Discontinued',
+            'Extensions',
+        ] as $tabLabel) {
+            $index->assertSeeText($tabLabel);
+        }
+
+        // Filtering by Exceeded leave (overdue) shows the overdue record in the table
+        $this->actingAs($saso)
+            ->get(route('staff.pipeline', ['status' => 'overdue']))
+            ->assertOk()
+            ->assertSeeText($overdue->control_number)
+            ->assertSeeText('Exceeded leave')
+            ->assertDontSeeText($submitted->control_number)
+            ->assertDontSeeText($returned->control_number)
+            ->assertDontSeeText($didNotEnroll->control_number);
+
+        // Filtering by Did not enroll shows only the did-not-enroll record
+        $this->actingAs($saso)
+            ->get(route('staff.pipeline', ['status' => 'did_not_enroll']))
+            ->assertOk()
+            ->assertSeeText($didNotEnroll->control_number)
+            ->assertDontSeeText($overdue->control_number);
+
+        // Filtering by Discontinued shows only the discontinued record
+        $this->actingAs($saso)
+            ->get(route('staff.pipeline', ['status' => 'discontinued']))
+            ->assertOk()
+            ->assertSeeText($discontinued->control_number)
+            ->assertDontSeeText($overdue->control_number);
+    }
+
     public function test_staff_can_undo_rejection_and_reopen_application(): void
     {
         $loa = $this->createSubmittedLoa($this->dcs, $this->bsit);

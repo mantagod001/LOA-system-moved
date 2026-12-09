@@ -22,48 +22,87 @@
             if ($filterDept) $params['department_id'] = $filterDept;
             return route('staff.pipeline', $params);
         };
+
+        $statusTabs = [
+            [
+                'value'  => null,
+                'key'    => 'all',
+                'label'  => 'All Applications',
+                'active' => 'bg-maroon-900 text-cream-50 shadow-sm',
+                'pill'   => 'bg-maroon-100 text-maroon-900',
+            ],
+            [
+                'value'  => 'submitted',
+                'key'    => 'submitted',
+                'label'  => '⏳ Under Review',
+                'active' => 'bg-amber-600 text-white shadow-sm',
+                'pill'   => 'bg-amber-100 text-amber-900',
+            ],
+            [
+                'value'  => 'approved',
+                'key'    => 'approved',
+                'label'  => '✓ Approved',
+                'active' => 'bg-emerald-700 text-white shadow-sm',
+                'pill'   => 'bg-emerald-100 text-emerald-900',
+            ],
+            [
+                'value'  => 'returned',
+                'key'    => 'returned',
+                'label'  => 'Returned',
+                'active' => 'bg-teal-700 text-white shadow-sm',
+                'pill'   => 'bg-teal-100 text-teal-900',
+            ],
+            [
+                'value'  => 'overdue',
+                'key'    => 'overdue',
+                'label'  => 'Exceeded leave',
+                'active' => 'bg-red-600 text-white shadow-sm',
+                'pill'   => 'bg-red-100 text-red-900',
+            ],
+            [
+                'value'  => 'did_not_enroll',
+                'key'    => 'did_not_enroll',
+                'label'  => 'Did not enroll',
+                'active' => 'bg-orange-600 text-white shadow-sm',
+                'pill'   => 'bg-orange-100 text-orange-900',
+            ],
+            [
+                'value'  => 'rejected',
+                'key'    => 'rejected',
+                'label'  => '✕ Rejected',
+                'active' => 'bg-red-700 text-white shadow-sm',
+                'pill'   => 'bg-red-100 text-red-900',
+            ],
+            [
+                'value'  => 'discontinued',
+                'key'    => 'discontinued',
+                'label'  => 'Discontinued',
+                'active' => 'bg-gray-700 text-white shadow-sm',
+                'pill'   => 'bg-gray-200 text-gray-800',
+            ],
+            [
+                'value'  => 'extension',
+                'key'    => 'extension',
+                'label'  => '⟳ Extensions',
+                'active' => 'bg-indigo-700 text-white shadow-sm',
+                'pill'   => 'bg-indigo-100 text-indigo-900',
+            ],
+        ];
     @endphp
 
     <div class="mb-5 flex flex-wrap items-center gap-2">
-        <a href="{{ $buildTabUrl(null) }}"
-           class="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition {{ empty($filterStatus) ? 'bg-maroon-900 text-cream-50 shadow-sm' : 'border border-maroon-900/15 bg-white text-maroon-900 hover:bg-cream-100' }}">
-            <span>All Applications</span>
-            <span class="rounded-full px-2 py-0.5 text-[11px] font-bold {{ empty($filterStatus) ? 'bg-white/20 text-white' : 'bg-maroon-100 text-maroon-900' }}">
-                {{ $tabCounts['all'] ?? 0 }}
-            </span>
-        </a>
-
-        <a href="{{ $buildTabUrl('submitted') }}"
-           class="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition {{ $filterStatus === 'submitted' ? 'bg-amber-600 text-white shadow-sm' : 'border border-maroon-900/15 bg-white text-maroon-900 hover:bg-cream-100' }}">
-            <span>⏳ Under Review</span>
-            <span class="rounded-full px-2 py-0.5 text-[11px] font-bold {{ $filterStatus === 'submitted' ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-900' }}">
-                {{ $tabCounts['submitted'] ?? 0 }}
-            </span>
-        </a>
-
-        <a href="{{ $buildTabUrl('approved') }}"
-           class="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition {{ $filterStatus === 'approved' ? 'bg-emerald-700 text-white shadow-sm' : 'border border-maroon-900/15 bg-white text-maroon-900 hover:bg-cream-100' }}">
-            <span>✓ Approved</span>
-            <span class="rounded-full px-2 py-0.5 text-[11px] font-bold {{ $filterStatus === 'approved' ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-900' }}">
-                {{ $tabCounts['approved'] ?? 0 }}
-            </span>
-        </a>
-
-        <a href="{{ $buildTabUrl('rejected') }}"
-           class="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition {{ $filterStatus === 'rejected' ? 'bg-red-700 text-white shadow-sm' : 'border border-maroon-900/15 bg-white text-maroon-900 hover:bg-cream-100' }}">
-            <span>✕ Rejected</span>
-            <span class="rounded-full px-2 py-0.5 text-[11px] font-bold {{ $filterStatus === 'rejected' ? 'bg-white/20 text-white' : 'bg-red-100 text-red-900' }}">
-                {{ $tabCounts['rejected'] ?? 0 }}
-            </span>
-        </a>
-
-        <a href="{{ $buildTabUrl('extension') }}"
-           class="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition {{ $filterStatus === 'extension' ? 'bg-indigo-700 text-white shadow-sm' : 'border border-maroon-900/15 bg-white text-maroon-900 hover:bg-cream-100' }}">
-            <span>⟳ Extensions</span>
-            <span class="rounded-full px-2 py-0.5 text-[11px] font-bold {{ $filterStatus === 'extension' ? 'bg-white/20 text-white' : 'bg-indigo-100 text-indigo-900' }}">
-                {{ $tabCounts['extension'] ?? 0 }}
-            </span>
-        </a>
+        @foreach ($statusTabs as $tab)
+            @php
+                $isActive = $tab['value'] === null ? empty($filterStatus) : $filterStatus === $tab['value'];
+            @endphp
+            <a href="{{ $buildTabUrl($tab['value']) }}"
+               class="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition {{ $isActive ? $tab['active'] : 'border border-maroon-900/15 bg-white text-maroon-900 hover:bg-cream-100' }}">
+                <span>{{ $tab['label'] }}</span>
+                <span class="rounded-full px-2 py-0.5 text-[11px] font-bold {{ $isActive ? 'bg-white/20 text-white' : $tab['pill'] }}">
+                    {{ $tabCounts[$tab['key']] ?? 0 }}
+                </span>
+            </a>
+        @endforeach
     </div>
 
     {{-- ── Filters ─────────────────────────────────────────────────────────── --}}
@@ -107,13 +146,14 @@
             <select id="filter-status" name="status"
                     class="rounded-lg border border-maroon-900/15 bg-cream-50 px-3 py-2 text-sm text-maroon-950 focus:outline-none focus:ring-2 focus:ring-maroon-700">
                 <option value="">All Statuses</option>
-                <option value="submitted"    {{ $filterStatus === 'submitted'    ? 'selected' : '' }}>Under Review</option>
-                <option value="approved"     {{ $filterStatus === 'approved'     ? 'selected' : '' }}>Approved</option>
-                <option value="returned"     {{ $filterStatus === 'returned'     ? 'selected' : '' }}>Returned</option>
-                <option value="overdue"      {{ $filterStatus === 'overdue'      ? 'selected' : '' }}>Exceeded leave</option>
-                <option value="rejected"     {{ $filterStatus === 'rejected'     ? 'selected' : '' }}>Rejected</option>
-                <option value="discontinued" {{ $filterStatus === 'discontinued' ? 'selected' : '' }}>Discontinued</option>
-                <option value="extension"    {{ $filterStatus === 'extension'    ? 'selected' : '' }}>Extension Leaves</option>
+                <option value="submitted"      {{ $filterStatus === 'submitted'      ? 'selected' : '' }}>Under Review</option>
+                <option value="approved"       {{ $filterStatus === 'approved'       ? 'selected' : '' }}>Approved</option>
+                <option value="returned"       {{ $filterStatus === 'returned'       ? 'selected' : '' }}>Returned</option>
+                <option value="overdue"        {{ $filterStatus === 'overdue'        ? 'selected' : '' }}>Exceeded leave</option>
+                <option value="did_not_enroll" {{ $filterStatus === 'did_not_enroll' ? 'selected' : '' }}>Did not enroll</option>
+                <option value="rejected"       {{ $filterStatus === 'rejected'       ? 'selected' : '' }}>Rejected</option>
+                <option value="discontinued"   {{ $filterStatus === 'discontinued'   ? 'selected' : '' }}>Discontinued</option>
+                <option value="extension"      {{ $filterStatus === 'extension'      ? 'selected' : '' }}>Extension Leaves</option>
             </select>
         </div>
 
@@ -146,7 +186,8 @@
                     @php
                         $statusLabels = [
                             'submitted' => 'Under Review', 'approved' => 'Approved', 'returned' => 'Returned',
-                            'rejected' => 'Rejected', 'extension' => 'Extension Leaves', 'discontinued' => 'Discontinued', 'overdue' => 'Exceeded leave',
+                            'overdue' => 'Exceeded leave', 'did_not_enroll' => 'Did not enroll',
+                            'rejected' => 'Rejected', 'discontinued' => 'Discontinued', 'extension' => 'Extension Leaves',
                         ];
                     @endphp
                     <span class="rounded-full bg-maroon-100 px-3 py-1 text-xs font-semibold text-maroon-800">

@@ -53,11 +53,15 @@ class LoaRequestController extends Controller
             }));
 
         $tabCounts = [
-            'all'       => (clone $baseScope)->where('status', '!=', 'draft')->count(),
-            'submitted' => (clone $baseScope)->where('status', 'submitted')->count(),
-            'approved'  => (clone $baseScope)->where('status', 'approved')->count(),
-            'rejected'  => (clone $baseScope)->where('status', 'rejected')->count(),
-            'extension' => (clone $baseScope)->where('is_extension', true)->where('status', '!=', 'draft')->count(),
+            'all'            => (clone $baseScope)->where('status', '!=', 'draft')->count(),
+            'submitted'      => (clone $baseScope)->where('status', 'submitted')->count(),
+            'approved'       => (clone $baseScope)->where('status', 'approved')->count(),
+            'returned'       => (clone $baseScope)->whereNotNull('returned_at')->count(),
+            'overdue'        => (clone $baseScope)->overdue()->count(),
+            'did_not_enroll' => (clone $baseScope)->didNotEnroll()->count(),
+            'rejected'       => (clone $baseScope)->where('status', 'rejected')->count(),
+            'discontinued'   => (clone $baseScope)->where('status', 'discontinued')->count(),
+            'extension'      => (clone $baseScope)->where('is_extension', true)->where('status', '!=', 'draft')->count(),
         ];
 
         $loas = (clone $baseScope)
