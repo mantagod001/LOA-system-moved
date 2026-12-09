@@ -31,6 +31,10 @@ class LoaFormController extends Controller
             return $access;
         }
 
+        if ($access->isResubmit()) {
+            return redirect()->route('student.identity');
+        }
+
         if ($access->loaRequest?->isSubmitted()) {
             return redirect()->route('student.form.submitted', ['token' => $token]);
         }
@@ -148,6 +152,12 @@ class LoaFormController extends Controller
 
         if (! $loa->isUpdate() && ! $loa->isExtension()) {
             $validated = $this->applyOfficialIdentity($validated, $access);
+
+            if ($rejected = LoaRequest::latestRejectedForStudent($validated['student_id'])) {
+                return back()
+                    ->withInput()
+                    ->withErrors(['student_id' => "You already have a rejected LOA ({$rejected->control_number}) awaiting resubmission. Please use your rejection email link or Request LOA to revise it instead of creating a new application."]);
+            }
 
             $existing = LoaRequest::query()
                 ->where('student_id', $validated['student_id'])

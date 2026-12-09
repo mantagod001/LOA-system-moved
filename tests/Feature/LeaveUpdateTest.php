@@ -260,8 +260,9 @@ class LeaveUpdateTest extends TestCase
             ->where('status', 'submitted')
             ->firstOrFail();
 
-        // Control number shared with parent under Section 7
-        $this->assertSame($parent->control_number, $updateLoa->control_number);
+        // Update increments revision suffix on the parent tracking number
+        $this->assertSame($parent->nextControlNumber(), $updateLoa->control_number);
+        $this->assertSame((int) $parent->resubmit_count + 1, $updateLoa->resubmit_count);
         $this->assertSame($validReturn, $updateLoa->return_date->toDateString());
     }
 
@@ -307,8 +308,9 @@ class LeaveUpdateTest extends TestCase
 
         // Parent return date updated to the new earlier date
         $this->assertSame($newEarlierReturn->toDateString(), $parent->fresh()->return_date->toDateString());
-        // Control numbers remain shared
-        $this->assertSame($parent->control_number, $done->control_number);
+        // Revision suffix incremented on parent base control number
+        $this->assertSame($parent->nextControlNumber(), $done->control_number);
+        $this->assertSame((int) $parent->resubmit_count + 1, $done->resubmit_count);
     }
 
     public function test_updated_loa_shows_only_update_on_dashboard_and_pipeline(): void
@@ -318,8 +320,9 @@ class LeaveUpdateTest extends TestCase
         $newEarlierReturn = now()->addMonths(2)->toDateString();
         $update = $this->createSubmittedUpdate($parent, $newEarlierReturn);
 
-        // Control numbers match
-        $this->assertSame($parent->control_number, $update->control_number);
+        // Control number advances revision suffix while keeping parent base tracking number
+        $this->assertSame($parent->nextControlNumber(), $update->control_number);
+        $this->assertSame((int) $parent->resubmit_count + 1, $update->resubmit_count);
 
         // On Dashboard: only update request row appears, parent is hidden
         $res = $this->actingAs($dh)->get(route('staff.dashboard'));

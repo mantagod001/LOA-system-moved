@@ -308,6 +308,13 @@ class LoaRequest extends Model
     {
         return $query->whereDoesntHave('extensions', function ($q) {
             $q->where('status', '!=', 'draft');
+        })->whereNotExists(function ($sub) {
+            $sub->select(\Illuminate\Support\Facades\DB::raw(1))
+                ->from('loa_requests as newer_sibling')
+                ->whereColumn('newer_sibling.parent_loa_id', 'loa_requests.parent_loa_id')
+                ->whereNotNull('loa_requests.parent_loa_id')
+                ->where('newer_sibling.status', '!=', 'draft')
+                ->whereColumn('newer_sibling.id', '>', 'loa_requests.id');
         });
     }
 
@@ -452,23 +459,33 @@ class LoaRequest extends Model
             return;
         }
 
-        // Section 7: Extensions and updates retain the original tracking number
+        // Extensions and updates increment the original leave's revision suffix & count
         if ($this->isExtension() || $this->isUpdate()) {
             $parent = $this->parentLoa ?: ($this->parent_loa_id ? static::find($this->parent_loa_id) : null);
             if ($parent?->control_number) {
-                $this->control_number = $parent->control_number;
+                $this->control_number = $parent->nextControlNumber();
+                $this->resubmit_count = (int) $parent->resubmit_count + 1;
                 return;
             }
         }
 
         $year = now()->year;
         $prefix = 'EVSU-OC-LOA';
-        $sequence = static::query()
+        $pattern = '/^' . preg_quote($prefix, '/') . '-' . $year . '-(\d+)/';
+        $maxSequence = 0;
+
+        static::query()
+            ->whereNull('parent_loa_id')
             ->whereNotNull('control_number')
             ->where('control_number', 'like', "{$prefix}-{$year}-%")
-            ->count() + 1;
+            ->pluck('control_number')
+            ->each(function (string $controlNumber) use ($pattern, &$maxSequence): void {
+                if (preg_match($pattern, $controlNumber, $matches)) {
+                    $maxSequence = max($maxSequence, (int) $matches[1]);
+                }
+            });
 
-        $this->control_number = sprintf('%s-%d-%04d', $prefix, $year, $sequence);
+        $this->control_number = sprintf('%s-%d-%04d', $prefix, $year, $maxSequence + 1);
     }
 
     /**
@@ -1208,7 +1225,7 @@ class LoaRequest extends Model
      * EVSU-OC-LOA-2026-0001.1   → EVSU-OC-LOA-2026-0001.2
      * EVSU-OC-LOA-2026-0001.9   → EVSU-OC-LOA-2026-0001.10
      */
-    private function nextControlNumber(): string
+    public function nextControlNumber(): string
     {
         $current = $this->control_number ?? '';
 
@@ -1381,6 +1398,17 @@ class LoaRequest extends Model
         $validated['first_name'] = $parent->first_name ?: $this->first_name;
         $validated['middle_name'] = $parent->middle_name ?: $this->middle_name;
         $validated['last_name'] = $parent->last_name ?: $this->last_name;
+    }
+
+    public static function latestRejectedForStudent(string $studentId): ?self
+    {
+        $latest = static::query()
+            ->where('student_id', $studentId)
+            ->where('status', '!=', 'draft')
+            ->latest('id')
+            ->first();
+
+        return ($latest && $latest->status === 'rejected') ? $latest : null;
     }
 
     public static function activeForStudentId(string $studentId): ?self

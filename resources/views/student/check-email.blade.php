@@ -1,8 +1,13 @@
 @php
     $isExtension = $isExtension ?? false;
     $isUpdate = $isUpdate ?? false;
-    $flowName = $isUpdate ? 'early return update' : ($isExtension ? 'leave extension' : 'LOA');
-    $buttonLabel = $isUpdate ? 'Open update form' : ($isExtension ? 'Open extension form' : 'Open LOA form');
+    $isResubmit = $isResubmit ?? false;
+    $flowName = $isResubmit
+        ? 'resubmission'
+        : ($isUpdate ? 'early return update' : ($isExtension ? 'leave extension' : 'LOA'));
+    $buttonLabel = $isResubmit
+        ? 'Open resubmit form'
+        : ($isUpdate ? 'Open update form' : ($isExtension ? 'Open extension form' : 'Open LOA form'));
 @endphp
 @extends('layouts.app')
 

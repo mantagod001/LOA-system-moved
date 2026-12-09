@@ -38,6 +38,15 @@
             </div>
         </div>
 
+        @if (! empty($student['resubmit_control_number']))
+            <div class="rounded-2xl border border-amber-300 bg-amber-50 px-5 py-4 text-sm text-amber-950">
+                <p class="font-semibold">Revising rejected application {{ $student['resubmit_control_number'] }}</p>
+                <p class="mt-1 text-amber-900/80">
+                    Your previous LOA request was not approved. Verify your email below to receive a resubmission link for your existing application instead of creating a duplicate.
+                </p>
+            </div>
+        @endif
+
         <form method="POST" action="{{ route('student.identity.email.store') }}" class="space-y-5 rounded-2xl border border-maroon-900/10 bg-white p-6 sm:p-8">
             @csrf
 

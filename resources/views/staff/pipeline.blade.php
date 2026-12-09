@@ -283,7 +283,7 @@
                                 @if ($loa->resubmit_count > 0)
                                     <div class="mt-0.5">
                                         <span class="rounded-full border border-amber-400 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
-                                            Resubmission #{{ $loa->resubmit_count }}
+                                            Revision {{ $loa->resubmit_count }}
                                         </span>
                                     </div>
                                 @endif

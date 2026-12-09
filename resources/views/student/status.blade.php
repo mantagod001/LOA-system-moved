@@ -138,7 +138,7 @@
                         <dt class="text-xs text-maroon-900/50">Revision</dt>
                         <dd class="mt-0.5">
                             <span class="rounded-full border border-amber-500 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700">
-                                Resubmission #{{ $loa->resubmit_count }}
+                                Revision {{ $loa->resubmit_count }}
                             </span>
                         </dd>
                     </div>

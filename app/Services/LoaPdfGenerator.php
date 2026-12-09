@@ -57,6 +57,17 @@ class LoaPdfGenerator
         $tpl = $pdf->importPage(1);
         $pdf->useTemplate($tpl, 0, 0, self::mm(8.50), self::mm(11.00));
 
+        // ── Revision No. in header table ──────────────────────────────────────
+        $revision = (int) ($loa->resubmit_count ?? 0);
+        if ($revision > 0) {
+            $pdf->SetFillColor(255, 255, 255);
+            $pdf->Rect(self::mm(6.30), self::mm(1.99), self::mm(1.05), self::mm(0.20), 'F');
+            $pdf->SetFont('freesans', '', 10);
+            $pdf->SetTextColor(0, 0, 0);
+            $pdf->SetXY(self::mm(6.10), self::mm(1.99));
+            $pdf->Cell(self::mm(1.50), self::mm(0.20), (string) $revision, 0, 0, 'C');
+        }
+
         // Set font — Times (Times New Roman), regular, 11pt
         $pdf->SetFont(self::FONT, '', self::FONT_SIZE);
         $pdf->SetTextColor(0, 0, 0);

@@ -202,8 +202,9 @@ class LeaveExtensionTest extends TestCase
         $done = $extension->fresh();
         $this->assertSame('approved', $done->status);
         $this->assertTrue($done->campus_director_status->is(ApprovalStageStatus::Approved));
-        // Section 7: Retain original tracking number
-        $this->assertSame($parent->control_number, $done->control_number);
+        // Increments revision suffix on the parent tracking number
+        $this->assertSame($parent->nextControlNumber(), $done->control_number);
+        $this->assertSame((int) $parent->resubmit_count + 1, $done->resubmit_count);
     }
 
     private function createSubmittedLeave(): LoaRequest
@@ -248,8 +249,9 @@ class LeaveExtensionTest extends TestCase
         $parent = $this->createApprovedLeave('2021-0200', 'student200@evsu.edu.ph');
         $ext = $this->createSubmittedExtension($parent);
 
-        // Both share the same tracking number under Section 7
-        $this->assertSame($parent->control_number, $ext->control_number);
+        // Child extension increments the parent tracking number revision suffix
+        $this->assertSame($parent->nextControlNumber(), $ext->control_number);
+        $this->assertSame((int) $parent->resubmit_count + 1, $ext->resubmit_count);
 
         // On Dashboard: only extension row appears, parent LOA is excluded
         $res = $this->actingAs($dh)->get(route('staff.dashboard'));
@@ -439,8 +441,9 @@ class LeaveExtensionTest extends TestCase
         $response->assertRedirect(route('student.form.submitted', ['token' => $plain]));
 
         $extension = LoaRequest::query()->where('parent_loa_id', $parent->id)->firstOrFail();
-        // Section 7: Retain original tracking number
-        $this->assertSame($parent->control_number, $extension->control_number);
+        // Child extension advances revision suffix while keeping original base tracking number
+        $this->assertSame($parent->nextControlNumber(), $extension->control_number);
+        $this->assertSame(1, $extension->resubmit_count);
     }
 
     public function test_reaching_twelve_months_blocks_extension_request(): void

@@ -147,14 +147,18 @@ class IdentityController extends Controller
                 ->withErrors(['student_id' => 'You have reached the maximum allowable Leave of Absence limit of one (1) academic year (12 months).']);
         }
 
+        $rejected = LoaRequest::latestRejectedForStudent($official->student_id);
+
         $request->session()->put('verified_student', [
-            'student_id'  => $official->student_id,
-            'first_name'  => $official->first_name,
-            'middle_name' => $official->middle_name,
-            'last_name'   => $official->last_name,
-            'gender'      => $official->gender,
-            'program'     => $official->program,
-            'email'       => $official->email,
+            'student_id'              => $official->student_id,
+            'first_name'              => $official->first_name,
+            'middle_name'             => $official->middle_name,
+            'last_name'               => $official->last_name,
+            'gender'                  => $official->gender,
+            'program'                 => $official->program,
+            'email'                   => $rejected?->email ?: $official->email,
+            'resubmit_loa_id'         => $rejected?->id,
+            'resubmit_control_number' => $rejected?->control_number,
         ]);
 
         return redirect()->route('student.identity.email');
@@ -203,13 +207,19 @@ class IdentityController extends Controller
             return back()->withInput()->withErrors(['email' => $approvedReason]);
         }
 
+        $resubmitLoaId = ! empty($verified['resubmit_loa_id']) ? (int) $verified['resubmit_loa_id'] : null;
+        if (! $resubmitLoaId) {
+            $resubmitLoaId = LoaRequest::latestRejectedForStudent($verified['student_id'])?->id;
+        }
+
         [$accessToken, $plainToken, $plainOtp] = LoaAccessToken::issueForEmail($email, [
             'student_id'  => $verified['student_id'],
             'first_name'  => $verified['first_name'],
             'middle_name' => $verified['middle_name'] ?? null,
             'last_name'   => $verified['last_name'],
         ], $request->ip(), [
-            'purpose' => 'leave',
+            'purpose'       => $resubmitLoaId ? 'resubmit' : 'leave',
+            'parent_loa_id' => $resubmitLoaId,
         ]);
 
         if (Auth::check()) {
@@ -307,7 +317,33 @@ class IdentityController extends Controller
             }
         }
 
-        // OTP correct — send the form link to their email
+        // OTP correct — send either the resubmit link (if revising a rejected LOA) or the new form link
+        if ($accessToken->isResubmit()) {
+            $rejectedLoa = $accessToken->parentLoa
+                ?: ($accessToken->parent_loa_id ? LoaRequest::find($accessToken->parent_loa_id) : null)
+                ?: (filled($accessToken->student_id) ? LoaRequest::latestRejectedForStudent($accessToken->student_id) : null);
+
+            if ($rejectedLoa && $rejectedLoa->status === 'rejected') {
+                $plainResubmit = $rejectedLoa->issueResubmitToken();
+                $formUrl = route('student.resubmit.show', ['token' => $plainResubmit]);
+
+                try {
+                    Mail::to($accessToken->email)->send(new LoaFormAccessMail($accessToken, $formUrl));
+                } catch (\Throwable $e) {
+                    report($e);
+                    return back()
+                        ->withErrors(['otp' => 'Email verified but we could not send your resubmit link. Please try again.']);
+                }
+
+                $accessToken->forceFill(['used_at' => now()])->save();
+
+                return redirect()
+                    ->route('student.identity.sent')
+                    ->with('email', $accessToken->email)
+                    ->with('form_purpose', 'resubmit');
+            }
+        }
+
         $formUrl = url('/loa/form/' . $token);
 
         try {
@@ -338,6 +374,7 @@ class IdentityController extends Controller
         return view('student.check-email', [
             'isExtension' => $purpose === 'extension',
             'isUpdate'    => $purpose === 'update',
+            'isResubmit'  => $purpose === 'resubmit',
         ]);
     }
 
@@ -362,6 +399,10 @@ class IdentityController extends Controller
 
         if (LoaRequest::hasInFlightUpdate($studentId, $email)) {
             return 'You currently have an early return update in progress. Please wait for it to finish review before filing an extension.';
+        }
+
+        if ($rejected = LoaRequest::latestRejectedForStudent($studentId)) {
+            return "Your latest leave request ({$rejected->control_number}) was not approved and is awaiting resubmission. Please use the resubmit link sent to your email or Request LOA to revise it.";
         }
 
         if (! $parent) {
@@ -410,6 +451,10 @@ class IdentityController extends Controller
 
         if (LoaRequest::hasInFlightExtension($studentId, $email)) {
             return 'You currently have a leave extension in progress. Please wait for it to finish review before filing an early return update.';
+        }
+
+        if ($rejected = LoaRequest::latestRejectedForStudent($studentId)) {
+            return "Your latest leave request ({$rejected->control_number}) was not approved and is awaiting resubmission. Please use the resubmit link sent to your email or Request LOA to revise it.";
         }
 
         if (! $parent) {

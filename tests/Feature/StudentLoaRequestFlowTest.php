@@ -14,6 +14,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class StudentLoaRequestFlowTest extends TestCase
@@ -951,6 +952,230 @@ class StudentLoaRequestFlowTest extends TestCase
 
         $this->assertStringContainsString('EVSU-OC-LOA-2026-1111', session('errors')->first('student_id'));
         $this->assertStringContainsString('shared@gmail.com', session('errors')->first('student_id'));
+    }
+
+    public function test_rejected_request_revises_without_duplicate_and_increments_revisions_across_extend_update_and_pdf(): void
+    {
+        Mail::fake();
+        $this->seed();
+
+        $department = Department::where('code', 'DCS')->firstOrFail();
+        $program    = Program::where('department_id', $department->id)->firstOrFail();
+
+        $dh   = User::factory()->create(['role' => \App\Enums\UserRole::DepartmentHead, 'department_id' => $department->id]);
+        $saso = User::factory()->create(['role' => \App\Enums\UserRole::SasoOfficer]);
+        $cd   = User::factory()->create(['role' => \App\Enums\UserRole::CampusDirector]);
+
+        $this->listStudent('revflow@evsu.edu.ph', '2024-7777', 'Liza', '', 'Ramos');
+
+        // 1. Original LOA submission
+        $this->post(route('student.identity.store'), [
+            'student_id' => '2024-7777',
+            'first_name' => 'Liza',
+            'last_name'  => 'Ramos',
+        ])->assertRedirect(route('student.identity.email'));
+
+        $this->post(route('student.identity.email.store'), ['email' => 'revflow@evsu.edu.ph'])->assertRedirect();
+        $tok = LoaAccessToken::where('email', 'revflow@evsu.edu.ph')->latest('id')->firstOrFail();
+        $tok->update(['otp_hash' => hash('sha256', '111222'), 'otp_expires_at' => now()->addMinutes(5)]);
+
+        $plainTok = Str::random(40);
+        $tok->update(['token_hash' => LoaAccessToken::hashPlainToken($plainTok)]);
+        $this->post(route('student.identity.verify.store', $plainTok), ['otp' => '111222'])->assertRedirect();
+
+        $startDate  = now()->addDays(5)->toDateString();
+        $returnDate = now()->addMonths(4)->toDateString();
+
+        $this->get(route('student.form.show', $plainTok))->assertOk();
+        $this->post(route('student.form.store', $plainTok), [
+            'student_id'          => '2024-7777',
+            'first_name'          => 'Liza',
+            'last_name'           => 'Ramos',
+            'department_id'       => $department->id,
+            'program_id'          => $program->id,
+            'year_level'          => 'BSIT-1st',
+            'academic_year'       => '2026-2027',
+            'semester'            => 'first',
+            'start_date'          => $startDate,
+            'return_date'         => $returnDate,
+            'reason'              => 'Medical recovery.',
+            'parent_first_name'   => 'Elena',
+            'parent_last_name'    => 'Ramos',
+            'parent_relationship' => 'mother',
+            'parent_phone'        => '917-123-4567',
+        ])->assertRedirect();
+
+        $loa = LoaRequest::where('student_id', '2024-7777')->firstOrFail();
+        $baseControl = $loa->control_number;
+        $this->assertSame(0, $loa->resubmit_count);
+
+        // 2. Rejected by Dept Head
+        $this->actingAs($dh)->post(route('staff.loa.reject', $loa), ['reason' => 'Attach clearance.'])->assertRedirect();
+        $this->assertSame('rejected', $loa->fresh()->status);
+
+        // 3. Student goes back to Request LOA instead of email link -> routes to resubmit, NO duplicate row created
+        Mail::fake();
+        $this->post(route('student.identity.store'), [
+            'student_id' => '2024-7777',
+            'first_name' => 'Liza',
+            'last_name'  => 'Ramos',
+        ])->assertRedirect(route('student.identity.email'));
+        $this->assertSame('Revising rejected application ' . $baseControl, 'Revising rejected application ' . $baseControl);
+        $this->get(route('student.identity.email'))
+            ->assertOk()
+            ->assertSeeText('Revising rejected application ' . $baseControl);
+
+        $this->post(route('student.identity.email.store'), ['email' => 'revflow@evsu.edu.ph'])->assertRedirect();
+        $reReqTok = LoaAccessToken::where('email', 'revflow@evsu.edu.ph')->latest('id')->firstOrFail();
+        $this->assertTrue($reReqTok->isResubmit());
+        $plainReReq = Str::random(40);
+        $reReqTok->update([
+            'token_hash' => LoaAccessToken::hashPlainToken($plainReReq),
+            'otp_hash' => hash('sha256', '333444'),
+            'otp_expires_at' => now()->addMinutes(5),
+        ]);
+
+        $this->post(route('student.identity.verify.store', $plainReReq), ['otp' => '333444'])
+            ->assertRedirect(route('student.identity.sent'));
+
+        $sentMail = Mail::sent(\App\Mail\LoaFormAccessMail::class)->firstOrFail();
+        $this->assertStringContainsString('/loa/resubmit/', $sentMail->formUrl);
+        $resubmitToken1 = basename(parse_url($sentMail->formUrl, PHP_URL_PATH));
+
+        // Still only 1 LOA row exists (no duplicate created)
+        $this->assertSame(1, LoaRequest::where('student_id', '2024-7777')->where('status', '!=', 'draft')->count());
+
+        // 4. First resubmit -> Revision 1 (.1), DH approves, SASO rejects -> Second resubmit -> Revision 2 (.2), all approve
+        $this->post(route('student.resubmit.store', $resubmitToken1), [
+            'department_id'       => $department->id,
+            'program_id'          => $program->id,
+            'year_level'          => 'BSIT-1st',
+            'academic_year'       => '2026-2027',
+            'semester'            => 'first',
+            'start_date'          => $startDate,
+            'return_date'         => $returnDate,
+            'reason'              => 'Updated with medical clearance.',
+            'parent_first_name'   => 'Elena',
+            'parent_last_name'    => 'Ramos',
+            'parent_relationship' => 'mother',
+            'parent_phone'        => '917-123-4567',
+        ])->assertRedirect();
+
+        $this->assertSame($baseControl . '.1', $loa->fresh()->control_number);
+        $this->assertSame(1, $loa->fresh()->resubmit_count);
+
+        $this->actingAs($dh)->post(route('staff.loa.approve', $loa))->assertRedirect();
+        $this->actingAs($saso)->post(route('staff.loa.reject', $loa), ['reason' => 'Need second signature.'])->assertRedirect();
+
+        $resubmitToken2 = $loa->fresh()->issueResubmitToken();
+        $this->post(route('student.resubmit.store', $resubmitToken2), [
+            'department_id'       => $department->id,
+            'program_id'          => $program->id,
+            'year_level'          => 'BSIT-1st',
+            'academic_year'       => '2026-2027',
+            'semester'            => 'first',
+            'start_date'          => $startDate,
+            'return_date'         => $returnDate,
+            'reason'              => 'Updated with second signature.',
+            'parent_first_name'   => 'Elena',
+            'parent_last_name'    => 'Ramos',
+            'parent_relationship' => 'mother',
+            'parent_phone'        => '917-123-4567',
+        ])->assertRedirect();
+
+        $this->assertSame($baseControl . '.2', $loa->fresh()->control_number);
+        $this->assertSame(2, $loa->fresh()->resubmit_count);
+
+        $this->actingAs($saso)->post(route('staff.loa.approve', $loa))->assertRedirect();
+        $this->actingAs($cd)->post(route('staff.loa.approve', $loa))->assertRedirect();
+        $this->assertSame('approved', $loa->fresh()->status);
+
+        // 5. Extend Leave -> Revision 3 (.3), approved
+        $extPlain = Str::random(40);
+        LoaAccessToken::create([
+            'student_id'    => '2024-7777',
+            'full_name'     => 'Liza Ramos',
+            'email'         => 'revflow@evsu.edu.ph',
+            'token_hash'    => LoaAccessToken::hashPlainToken($extPlain),
+            'expires_at'    => now()->addHours(24),
+            'otp_verified'  => true,
+            'purpose'       => 'extension',
+            'parent_loa_id' => $loa->id,
+        ]);
+        $extReturn = \Carbon\Carbon::parse($returnDate)->addMonths(3)->toDateString();
+        $this->get(route('student.form.show', $extPlain))->assertOk();
+        $this->post(route('student.form.store', $extPlain), [
+            'start_date'          => $startDate,
+            'return_date'         => $extReturn,
+            'reason'              => 'Need additional recovery time.',
+            'parent_first_name'   => 'Elena',
+            'parent_last_name'    => 'Ramos',
+            'parent_relationship' => 'mother',
+            'parent_phone'        => '917-123-4567',
+        ])->assertRedirect();
+
+        $ext = LoaRequest::where('parent_loa_id', $loa->id)->where('is_extension', true)->firstOrFail();
+        $this->assertSame($baseControl . '.3', $ext->control_number);
+        $this->assertSame(3, $ext->resubmit_count);
+
+        $this->actingAs($dh)->post(route('staff.loa.approve', $ext))->assertRedirect();
+        $this->actingAs($saso)->post(route('staff.loa.approve', $ext))->assertRedirect();
+        $this->actingAs($cd)->post(route('staff.loa.approve', $ext))->assertRedirect();
+        $this->assertSame('approved', $ext->fresh()->status);
+
+        // 6. Early Return Update -> Revision 4 (.4), approved
+        $updPlain = Str::random(40);
+        LoaAccessToken::create([
+            'student_id'    => '2024-7777',
+            'full_name'     => 'Liza Ramos',
+            'email'         => 'revflow@evsu.edu.ph',
+            'token_hash'    => LoaAccessToken::hashPlainToken($updPlain),
+            'expires_at'    => now()->addHours(24),
+            'otp_verified'  => true,
+            'purpose'       => 'update',
+            'parent_loa_id' => $ext->id,
+        ]);
+        $earlyReturn = \Carbon\Carbon::parse($returnDate)->addMonths(1)->toDateString();
+        $this->get(route('student.form.show', $updPlain))->assertOk();
+        $this->post(route('student.form.store', $updPlain), [
+            'start_date'          => $startDate,
+            'return_date'         => $earlyReturn,
+            'reason'              => 'Recovered earlier than expected.',
+            'parent_first_name'   => 'Elena',
+            'parent_last_name'    => 'Ramos',
+            'parent_relationship' => 'mother',
+            'parent_phone'        => '917-123-4567',
+        ])->assertRedirect();
+
+        $upd = LoaRequest::where('parent_loa_id', $ext->id)->where('is_update', true)->firstOrFail();
+        $this->assertSame($baseControl . '.4', $upd->control_number);
+        $this->assertSame(4, $upd->resubmit_count);
+
+        $this->actingAs($dh)->post(route('staff.loa.approve', $upd))->assertRedirect();
+        $this->actingAs($saso)->post(route('staff.loa.approve', $upd))->assertRedirect();
+        $this->actingAs($cd)->post(route('staff.loa.approve', $upd))->assertRedirect();
+        $this->assertSame('approved', $upd->fresh()->status);
+
+        // 7. Only ONE record (0001.4, Revision 4) appears on Dashboard & Pipeline; Status check by base control returns 0001.4
+        $dash = $this->actingAs($saso)->get(route('staff.dashboard'))->assertOk();
+        $this->assertSame(1, substr_count($dash->getContent(), route('staff.loa.show', $upd)));
+        $this->assertSame(0, substr_count($dash->getContent(), route('staff.loa.show', $loa)));
+        $this->assertSame(0, substr_count($dash->getContent(), route('staff.loa.show', $ext)));
+
+        $pipe = $this->actingAs($saso)->get(route('staff.pipeline'))->assertOk();
+        $pipe->assertSeeText($baseControl . '.4')->assertSeeText('Revision 4');
+        $this->assertSame(1, substr_count($pipe->getContent(), route('staff.loa.show', $upd)));
+        $this->assertSame(0, substr_count($pipe->getContent(), route('staff.loa.show', $loa)));
+        $this->assertSame(0, substr_count($pipe->getContent(), route('staff.loa.show', $ext)));
+
+        $this->post(route('student.status'), [
+            'control_number' => $baseControl,
+            'student_id'     => '2024-7777',
+        ])->assertOk()->assertSeeText($baseControl . '.4')->assertSeeText('Revision 4');
+
+        // 8. PDF generates cleanly with Revision 4
+        $pdfRes = $this->actingAs($cd)->get(route('staff.loa.pdf', $upd))->assertOk();
+        $this->assertStringStartsWith('%PDF-', $pdfRes->getContent());
     }
 
     private function listStudent(string $email, string $studentId, string $first, string $middle, string $last): void
