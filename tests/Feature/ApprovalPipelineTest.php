@@ -992,13 +992,14 @@ class ApprovalPipelineTest extends TestCase
             'Approved',
             'Returned',
             'Exceeded leave',
-            'Did not enroll',
             'Rejected',
             'Discontinued',
             'Extensions',
         ] as $tabLabel) {
             $index->assertSeeText($tabLabel);
         }
+
+        $index->assertDontSee('value="did_not_enroll"', false);
 
         // Filtering by Exceeded leave (overdue) shows the overdue record in the table
         $this->actingAs($saso)
@@ -1010,17 +1011,11 @@ class ApprovalPipelineTest extends TestCase
             ->assertDontSeeText($returned->control_number)
             ->assertDontSeeText($didNotEnroll->control_number);
 
-        // Filtering by Did not enroll shows only the did-not-enroll record
-        $this->actingAs($saso)
-            ->get(route('staff.pipeline', ['status' => 'did_not_enroll']))
-            ->assertOk()
-            ->assertSeeText($didNotEnroll->control_number)
-            ->assertDontSeeText($overdue->control_number);
-
-        // Filtering by Discontinued shows only the discontinued record
+        // Filtering by Discontinued shows only the discontinued record with a visible dark active tab
         $this->actingAs($saso)
             ->get(route('staff.pipeline', ['status' => 'discontinued']))
             ->assertOk()
+            ->assertSee('bg-gray-600 text-white', false)
             ->assertSeeText($discontinued->control_number)
             ->assertDontSeeText($overdue->control_number);
     }

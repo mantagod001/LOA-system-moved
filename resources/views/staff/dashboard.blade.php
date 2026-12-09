@@ -75,14 +75,13 @@
         <div class="flex flex-wrap items-center gap-1.5">
             @php
                 $quickFilters = [
-                    ''               => 'All',
-                    'submitted'      => 'Under Review',
-                    'approved'       => 'Approved',
-                    'returned'       => 'Returned',
-                    'overdue'        => 'Exceeded leave',
-                    'did_not_enroll' => 'Did not enroll',
-                    'rejected'       => 'Rejected',
-                    'discontinued'   => 'Discontinued',
+                    ''             => 'All',
+                    'submitted'    => 'Under Review',
+                    'approved'     => 'Approved',
+                    'returned'     => 'Returned',
+                    'overdue'      => 'Exceeded leave',
+                    'rejected'     => 'Rejected',
+                    'discontinued' => 'Discontinued',
                 ];
             @endphp
             @foreach ($quickFilters as $val => $label)
@@ -110,13 +109,12 @@
                 <select id="dash-status" name="status"
                         class="rounded-lg border border-maroon-900/15 bg-cream-50 px-3 py-2 text-sm text-maroon-950 focus:outline-none focus:ring-2 focus:ring-maroon-700">
                     <option value="">All Statuses</option>
-                    <option value="submitted"      {{ $filterStatus === 'submitted'      ? 'selected' : '' }}>Under Review</option>
-                    <option value="approved"       {{ $filterStatus === 'approved'       ? 'selected' : '' }}>Approved</option>
-                    <option value="returned"       {{ $filterStatus === 'returned'       ? 'selected' : '' }}>Returned</option>
-                    <option value="overdue"        {{ $filterStatus === 'overdue'        ? 'selected' : '' }}>Exceeded leave</option>
-                    <option value="did_not_enroll" {{ $filterStatus === 'did_not_enroll' ? 'selected' : '' }}>Did not enroll</option>
-                    <option value="rejected"       {{ $filterStatus === 'rejected'       ? 'selected' : '' }}>Rejected</option>
-                    <option value="discontinued"   {{ $filterStatus === 'discontinued'   ? 'selected' : '' }}>Discontinued</option>
+                    <option value="submitted"    {{ $filterStatus === 'submitted'    ? 'selected' : '' }}>Under Review</option>
+                    <option value="approved"     {{ $filterStatus === 'approved'     ? 'selected' : '' }}>Approved</option>
+                    <option value="returned"     {{ $filterStatus === 'returned'     ? 'selected' : '' }}>Returned</option>
+                    <option value="overdue"      {{ $filterStatus === 'overdue'      ? 'selected' : '' }}>Exceeded leave</option>
+                    <option value="rejected"     {{ $filterStatus === 'rejected'     ? 'selected' : '' }}>Rejected</option>
+                    <option value="discontinued" {{ $filterStatus === 'discontinued' ? 'selected' : '' }}>Discontinued</option>
                 </select>
             </div>
 

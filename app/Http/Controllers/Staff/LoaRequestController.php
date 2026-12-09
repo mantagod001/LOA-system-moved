@@ -31,7 +31,7 @@ class LoaRequestController extends Controller
         $filterDept   = $request->integer('department_id') ?: null;
         $filterSearch = trim($request->string('search')->toString()) ?: null;
 
-        $validStatuses = ['submitted', 'approved', 'returned', 'rejected', 'discontinued', 'overdue', 'did_not_enroll', 'extension'];
+        $validStatuses = ['submitted', 'approved', 'returned', 'rejected', 'discontinued', 'overdue', 'extension'];
         if ($filterStatus && ! in_array($filterStatus, $validStatuses, true)) {
             $filterStatus = null;
         }
@@ -53,15 +53,14 @@ class LoaRequestController extends Controller
             }));
 
         $tabCounts = [
-            'all'            => (clone $baseScope)->where('status', '!=', 'draft')->count(),
-            'submitted'      => (clone $baseScope)->where('status', 'submitted')->count(),
-            'approved'       => (clone $baseScope)->where('status', 'approved')->count(),
-            'returned'       => (clone $baseScope)->whereNotNull('returned_at')->count(),
-            'overdue'        => (clone $baseScope)->overdue()->count(),
-            'did_not_enroll' => (clone $baseScope)->didNotEnroll()->count(),
-            'rejected'       => (clone $baseScope)->where('status', 'rejected')->count(),
-            'discontinued'   => (clone $baseScope)->where('status', 'discontinued')->count(),
-            'extension'      => (clone $baseScope)->where('is_extension', true)->where('status', '!=', 'draft')->count(),
+            'all'          => (clone $baseScope)->where('status', '!=', 'draft')->count(),
+            'submitted'    => (clone $baseScope)->where('status', 'submitted')->count(),
+            'approved'     => (clone $baseScope)->where('status', 'approved')->count(),
+            'returned'     => (clone $baseScope)->whereNotNull('returned_at')->count(),
+            'overdue'      => (clone $baseScope)->overdue()->count(),
+            'rejected'     => (clone $baseScope)->where('status', 'rejected')->count(),
+            'discontinued' => (clone $baseScope)->where('status', 'discontinued')->count(),
+            'extension'    => (clone $baseScope)->where('is_extension', true)->where('status', '!=', 'draft')->count(),
         ];
 
         $loas = (clone $baseScope)

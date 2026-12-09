@@ -49,8 +49,8 @@
                 'value'  => 'returned',
                 'key'    => 'returned',
                 'label'  => 'Returned',
-                'active' => 'bg-teal-700 text-white shadow-sm',
-                'pill'   => 'bg-teal-100 text-teal-900',
+                'active' => 'bg-emerald-600 text-white shadow-sm',
+                'pill'   => 'bg-emerald-100 text-emerald-900',
             ],
             [
                 'value'  => 'overdue',
@@ -58,13 +58,6 @@
                 'label'  => 'Exceeded leave',
                 'active' => 'bg-red-600 text-white shadow-sm',
                 'pill'   => 'bg-red-100 text-red-900',
-            ],
-            [
-                'value'  => 'did_not_enroll',
-                'key'    => 'did_not_enroll',
-                'label'  => 'Did not enroll',
-                'active' => 'bg-orange-600 text-white shadow-sm',
-                'pill'   => 'bg-orange-100 text-orange-900',
             ],
             [
                 'value'  => 'rejected',
@@ -77,7 +70,7 @@
                 'value'  => 'discontinued',
                 'key'    => 'discontinued',
                 'label'  => 'Discontinued',
-                'active' => 'bg-gray-700 text-white shadow-sm',
+                'active' => 'bg-gray-600 text-white shadow-sm',
                 'pill'   => 'bg-gray-200 text-gray-800',
             ],
             [
@@ -146,14 +139,13 @@
             <select id="filter-status" name="status"
                     class="rounded-lg border border-maroon-900/15 bg-cream-50 px-3 py-2 text-sm text-maroon-950 focus:outline-none focus:ring-2 focus:ring-maroon-700">
                 <option value="">All Statuses</option>
-                <option value="submitted"      {{ $filterStatus === 'submitted'      ? 'selected' : '' }}>Under Review</option>
-                <option value="approved"       {{ $filterStatus === 'approved'       ? 'selected' : '' }}>Approved</option>
-                <option value="returned"       {{ $filterStatus === 'returned'       ? 'selected' : '' }}>Returned</option>
-                <option value="overdue"        {{ $filterStatus === 'overdue'        ? 'selected' : '' }}>Exceeded leave</option>
-                <option value="did_not_enroll" {{ $filterStatus === 'did_not_enroll' ? 'selected' : '' }}>Did not enroll</option>
-                <option value="rejected"       {{ $filterStatus === 'rejected'       ? 'selected' : '' }}>Rejected</option>
-                <option value="discontinued"   {{ $filterStatus === 'discontinued'   ? 'selected' : '' }}>Discontinued</option>
-                <option value="extension"      {{ $filterStatus === 'extension'      ? 'selected' : '' }}>Extension Leaves</option>
+                <option value="submitted"    {{ $filterStatus === 'submitted'    ? 'selected' : '' }}>Under Review</option>
+                <option value="approved"     {{ $filterStatus === 'approved'     ? 'selected' : '' }}>Approved</option>
+                <option value="returned"     {{ $filterStatus === 'returned'     ? 'selected' : '' }}>Returned</option>
+                <option value="overdue"      {{ $filterStatus === 'overdue'      ? 'selected' : '' }}>Exceeded leave</option>
+                <option value="rejected"     {{ $filterStatus === 'rejected'     ? 'selected' : '' }}>Rejected</option>
+                <option value="discontinued" {{ $filterStatus === 'discontinued' ? 'selected' : '' }}>Discontinued</option>
+                <option value="extension"    {{ $filterStatus === 'extension'    ? 'selected' : '' }}>Extension Leaves</option>
             </select>
         </div>
 
@@ -186,8 +178,8 @@
                     @php
                         $statusLabels = [
                             'submitted' => 'Under Review', 'approved' => 'Approved', 'returned' => 'Returned',
-                            'overdue' => 'Exceeded leave', 'did_not_enroll' => 'Did not enroll',
-                            'rejected' => 'Rejected', 'discontinued' => 'Discontinued', 'extension' => 'Extension Leaves',
+                            'overdue' => 'Exceeded leave', 'rejected' => 'Rejected',
+                            'discontinued' => 'Discontinued', 'extension' => 'Extension Leaves',
                         ];
                     @endphp
                     <span class="rounded-full bg-maroon-100 px-3 py-1 text-xs font-semibold text-maroon-800">
