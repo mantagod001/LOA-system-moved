@@ -1056,7 +1056,11 @@ class LoaRequest extends Model
 
     public function canBeMarkedReturnedBy(User $user): bool
     {
-        if ($this->status !== 'approved' || $this->returned_at) {
+        if ($this->status !== 'approved' || $this->returned_at || ! $this->return_date) {
+            return false;
+        }
+
+        if ($this->return_date->toDateString() > now()->toDateString()) {
             return false;
         }
 

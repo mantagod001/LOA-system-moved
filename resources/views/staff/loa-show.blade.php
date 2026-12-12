@@ -517,6 +517,14 @@
                 </div>
             @endcanany
 
+            @php
+                $isBeforeReturnDate = $loa->status === 'approved'
+                    && ! $loa->returned_at
+                    && $loa->return_date
+                    && $loa->return_date->toDateString() > now()->toDateString();
+                $sasoCancelInsteadOfReturn = auth()->user()->role->is(\App\Enums\UserRole::SasoOfficer) && $isBeforeReturnDate;
+            @endphp
+
             @can('markReturned', $loa)
                 <form method="POST" action="{{ route('staff.loa.returned', $loa) }}" class="m-0" onsubmit="return confirm('Mark this student as returned from leave? This is a LeaveFlow record only.');">
                     @csrf
@@ -525,6 +533,21 @@
                         Mark student as returned
                     </button>
                 </form>
+            @elseif ($sasoCancelInsteadOfReturn)
+                @can('discontinue', $loa)
+                    <div class="space-y-1">
+                        <button type="button"
+                                data-discontinue-trigger
+                                data-control="{{ $loa->control_number }}"
+                                data-action="{{ route('staff.loa.discontinue', $loa) }}"
+                                class="block w-full rounded-xl border border-gray-400 bg-white px-4 py-2.5 text-center text-sm font-semibold text-gray-600 shadow-sm hover:bg-gray-50">
+                            Cancel Leave
+                        </button>
+                        <p class="px-1 text-[11px] text-maroon-900/50">
+                            Mark as returned unlocks on {{ $loa->return_date->format('M j, Y') }}.
+                        </p>
+                    </div>
+                @endcan
             @endcan
 
             @can('markDidNotEnroll', $loa)
@@ -537,16 +560,18 @@
                 </button>
             @endcan
 
-            {{-- Discontinue button (shown separately — available even after approval) --}}
-            @can('discontinue', $loa)
-                <button type="button"
-                        data-discontinue-trigger
-                        data-control="{{ $loa->control_number }}"
-                        data-action="{{ route('staff.loa.discontinue', $loa) }}"
-                        class="block w-full rounded-xl border border-gray-400 bg-white px-4 py-2.5 text-center text-sm font-semibold text-gray-600 shadow-sm hover:bg-gray-50">
-                    Mark as Discontinued
-                </button>
-            @endcan
+            {{-- Discontinue button (shown separately — available even after approval, except when already shown as Cancel Leave above) --}}
+            @if (! $sasoCancelInsteadOfReturn)
+                @can('discontinue', $loa)
+                    <button type="button"
+                            data-discontinue-trigger
+                            data-control="{{ $loa->control_number }}"
+                            data-action="{{ route('staff.loa.discontinue', $loa) }}"
+                            class="block w-full rounded-xl border border-gray-400 bg-white px-4 py-2.5 text-center text-sm font-semibold text-gray-600 shadow-sm hover:bg-gray-50">
+                        Mark as Discontinued
+                    </button>
+                @endcan
+            @endif
 
             {{-- Download + Back --}}
             @if ($loa->status === 'approved')

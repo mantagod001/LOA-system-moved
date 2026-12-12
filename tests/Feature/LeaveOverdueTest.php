@@ -242,6 +242,54 @@ class LeaveOverdueTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_saso_cannot_mark_returned_before_expected_return_date_and_sees_cancel_leave_instead(): void
+    {
+        $returnDate = now()->addMonth();
+        $loa = $this->createApprovedLeave($returnDate->toDateString());
+        $saso = User::factory()->create(['role' => UserRole::SasoOfficer]);
+
+        $this->actingAs($saso)
+            ->get(route('staff.loa.show', $loa))
+            ->assertOk()
+            ->assertDontSeeText('Mark student as returned')
+            ->assertDontSeeText('Mark as Discontinued')
+            ->assertSeeText('Cancel Leave')
+            ->assertSeeText('Mark as returned unlocks on ' . $returnDate->format('M j, Y'));
+
+        $this->actingAs($saso)
+            ->post(route('staff.loa.returned', $loa))
+            ->assertForbidden();
+
+        $this->assertNull($loa->fresh()->returned_at);
+
+        // Clicking Cancel Leave triggers discontinuation
+        $this->actingAs($saso)
+            ->post(route('staff.loa.discontinue', $loa), [
+                'reason' => 'Student cancelled leave before returning.',
+            ])
+            ->assertRedirect(route('staff.loa.show', $loa));
+
+        $this->assertSame('discontinued', $loa->fresh()->status);
+    }
+
+    public function test_saso_can_mark_returned_on_expected_return_date(): void
+    {
+        $loa = $this->createApprovedLeave(now()->toDateString());
+        $saso = User::factory()->create(['role' => UserRole::SasoOfficer]);
+
+        $this->actingAs($saso)
+            ->get(route('staff.loa.show', $loa))
+            ->assertOk()
+            ->assertSeeText('Mark student as returned')
+            ->assertDontSeeText('Cancel Leave');
+
+        $this->actingAs($saso)
+            ->post(route('staff.loa.returned', $loa))
+            ->assertRedirect(route('staff.loa.show', $loa));
+
+        $this->assertNotNull($loa->fresh()->returned_at);
+    }
+
     private function createApprovedLeave(string $returnDate): LoaRequest
     {
         $token = LoaAccessToken::create([

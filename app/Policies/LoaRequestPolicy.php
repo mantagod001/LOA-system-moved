@@ -187,8 +187,18 @@ class LoaRequestPolicy
         return Response::deny('Only SASO Officers and the student’s Department Head can mark LOA requests as discontinued.');
     }
 
-    public function markReturned(User $user, LoaRequest $loaRequest): bool
+    public function markReturned(User $user, LoaRequest $loaRequest): Response|bool
     {
+        if ($user->role->is(UserRole::SasoOfficer)
+            && $loaRequest->status === 'approved'
+            && ! $loaRequest->returned_at
+            && $loaRequest->return_date
+            && $loaRequest->return_date->toDateString() > now()->toDateString()) {
+            return Response::deny(
+                "Cannot mark student as returned before the expected return date ({$loaRequest->return_date->format('F j, Y')})."
+            );
+        }
+
         return $loaRequest->canBeMarkedReturnedBy($user);
     }
 
