@@ -165,7 +165,7 @@ class LoaRequestController extends Controller
         ]);
     }
 
-    public function attachment(LoaRequest $loaRequest, LoaAttachment $attachment): StreamedResponse
+    public function attachment(Request $request, LoaRequest $loaRequest, LoaAttachment $attachment): StreamedResponse
     {
         // All authenticated staff can view attachments — only DH is dept-scoped.
         // The dept.scope middleware already blocked cross-dept DH before reaching here.
@@ -173,7 +173,36 @@ class LoaRequestController extends Controller
         abort_unless($attachment->loa_request_id === $loaRequest->id, 404);
         abort_unless(Storage::disk('local')->exists($attachment->path), 404);
 
-        return Storage::disk('local')->download($attachment->path, $attachment->original_name);
+        if ($request->boolean('download')) {
+            return Storage::disk('local')->download($attachment->path, $attachment->original_name);
+        }
+
+        $ext = strtolower(pathinfo($attachment->original_name, PATHINFO_EXTENSION));
+        $previewMimeMap = [
+            'pdf'  => 'application/pdf',
+            'jpg'  => 'image/jpeg',
+            'jpeg' => 'image/jpeg',
+            'png'  => 'image/png',
+            'webp' => 'image/webp',
+            'gif'  => 'image/gif',
+        ];
+
+        $storedMime = strtolower((string) $attachment->mime_type);
+        if ($storedMime === 'image/jpg') {
+            $storedMime = 'image/jpeg';
+        }
+
+        $mimeType = $previewMimeMap[$ext]
+            ?? (in_array($storedMime, array_values($previewMimeMap), true) ? $storedMime : null);
+
+        if (! $mimeType) {
+            return Storage::disk('local')->download($attachment->path, $attachment->original_name);
+        }
+
+        return Storage::disk('local')->response($attachment->path, $attachment->original_name, [
+            'Content-Type' => $mimeType,
+            'X-Content-Type-Options' => 'nosniff',
+        ], 'inline');
     }
 
     public function approve(Request $request, LoaRequest $loaRequest): RedirectResponse

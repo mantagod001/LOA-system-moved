@@ -288,7 +288,12 @@
 
         <x-attachment-rows :categories="$attachmentCategories" />
 
-        <button type="submit" class="w-full rounded-xl bg-maroon-800 px-4 py-3.5 text-base font-semibold text-cream-50 hover:bg-maroon-700">
+        <x-consent-checkbox />
+
+        <button type="submit"
+                data-consent-submit
+                @disabled(! old('consent'))
+                class="w-full rounded-xl bg-maroon-800 px-4 py-3.5 text-base font-semibold text-cream-50 hover:bg-maroon-700 disabled:cursor-not-allowed disabled:opacity-60">
             {{ $isUpdate ? 'Submit early return request' : ($isExtension ? 'Submit extension request' : 'Submit LOA request') }}
         </button>
     </form>

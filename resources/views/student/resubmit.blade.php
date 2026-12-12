@@ -264,8 +264,12 @@
         @endif
         <x-attachment-rows :categories="$attachmentCategories" />
 
+        <x-consent-checkbox />
+
         <button type="submit"
-                class="w-full rounded-xl bg-maroon-800 px-4 py-3.5 text-base font-semibold text-cream-50 hover:bg-maroon-700">
+                data-consent-submit
+                @disabled(! old('consent'))
+                class="w-full rounded-xl bg-maroon-800 px-4 py-3.5 text-base font-semibold text-cream-50 hover:bg-maroon-700 disabled:cursor-not-allowed disabled:opacity-60">
             {{ $isUpdate ? 'Resubmit Early Return Update' : ($isExtension ? 'Resubmit extension' : 'Resubmit LOA Application') }}
         </button>
     </form>

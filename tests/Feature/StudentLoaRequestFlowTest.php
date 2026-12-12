@@ -184,6 +184,7 @@ class StudentLoaRequestFlowTest extends TestCase
             'parent_last_name'    => 'Dela Cruz',
             'parent_relationship' => 'mother',
             'parent_phone'        => '917-123-4567',
+            'consent'             => '1',
             'attachment_categories' => ['medical', 'valid_id'],
             'attachments'         => [
                 UploadedFile::fake()->create('medical.pdf', 120, 'application/pdf'),
@@ -251,6 +252,7 @@ class StudentLoaRequestFlowTest extends TestCase
             'parent_last_name'    => 'Cruz',
             'parent_relationship' => 'father',
             'parent_phone'        => '917-123-4567',
+            'consent'             => '1',
         ]);
 
         $response->assertSessionHasErrors([
@@ -319,6 +321,7 @@ class StudentLoaRequestFlowTest extends TestCase
             'parent_last_name'    => 'User',
             'parent_relationship' => 'father',
             'parent_phone'        => '917-111-2222',
+            'consent'             => '1',
         ])->assertSessionHasErrors(['student_id']);
     }
 
@@ -404,6 +407,7 @@ class StudentLoaRequestFlowTest extends TestCase
             'parent_last_name'    => 'Dela Cruz',
             'parent_relationship' => 'father',
             'parent_phone'        => '917-555-4321',
+            'consent'             => '1',
         ])->assertRedirect(route('student.form.submitted', $plainToken));
 
         $loa = LoaRequest::query()->where('student_id', '2022-12345')->firstOrFail();
@@ -612,6 +616,7 @@ class StudentLoaRequestFlowTest extends TestCase
             'parent_last_name'    => 'Rizal',
             'parent_relationship' => 'father',
             'parent_phone'        => '917-123-4567',
+            'consent'             => '1',
         ])->assertRedirect(route('student.form.submitted', $plainToken));
 
         $loa = LoaRequest::query()->where('student_id', '2024-55555')->firstOrFail();
@@ -781,6 +786,7 @@ class StudentLoaRequestFlowTest extends TestCase
             'parent_last_name'    => 'Ramos',
             'parent_relationship' => 'mother',
             'parent_phone'        => '917-123-4567',
+            'consent'             => '1',
         ])->assertSessionHasErrors(['return_date']);
 
         // Submitting valid 2-month LOA succeeds
@@ -800,6 +806,7 @@ class StudentLoaRequestFlowTest extends TestCase
             'parent_last_name'    => 'Ramos',
             'parent_relationship' => 'mother',
             'parent_phone'        => '917-123-4567',
+            'consent'             => '1',
         ])->assertRedirect(route('student.form.submitted', $plain2));
 
         $loa2 = LoaRequest::query()->where('loa_access_token_id', $t2->id)->firstOrFail();
@@ -948,6 +955,7 @@ class StudentLoaRequestFlowTest extends TestCase
             'parent_last_name'    => 'Student',
             'parent_relationship' => 'mother',
             'parent_phone'        => '917-111-2222',
+            'consent'             => '1',
         ])->assertSessionHasErrors('student_id');
 
         $this->assertStringContainsString('EVSU-OC-LOA-2026-1111', session('errors')->first('student_id'));
@@ -1003,6 +1011,7 @@ class StudentLoaRequestFlowTest extends TestCase
             'parent_last_name'    => 'Ramos',
             'parent_relationship' => 'mother',
             'parent_phone'        => '917-123-4567',
+            'consent'             => '1',
         ])->assertRedirect();
 
         $loa = LoaRequest::where('student_id', '2024-7777')->firstOrFail();
@@ -1059,6 +1068,7 @@ class StudentLoaRequestFlowTest extends TestCase
             'parent_last_name'    => 'Ramos',
             'parent_relationship' => 'mother',
             'parent_phone'        => '917-123-4567',
+            'consent'             => '1',
         ])->assertRedirect();
 
         $this->assertSame($baseControl . '.1', $loa->fresh()->control_number);
@@ -1081,6 +1091,7 @@ class StudentLoaRequestFlowTest extends TestCase
             'parent_last_name'    => 'Ramos',
             'parent_relationship' => 'mother',
             'parent_phone'        => '917-123-4567',
+            'consent'             => '1',
         ])->assertRedirect();
 
         $this->assertSame($baseControl . '.2', $loa->fresh()->control_number);
@@ -1112,6 +1123,7 @@ class StudentLoaRequestFlowTest extends TestCase
             'parent_last_name'    => 'Ramos',
             'parent_relationship' => 'mother',
             'parent_phone'        => '917-123-4567',
+            'consent'             => '1',
         ])->assertRedirect();
 
         $ext = LoaRequest::where('parent_loa_id', $loa->id)->where('is_extension', true)->firstOrFail();
@@ -1145,6 +1157,7 @@ class StudentLoaRequestFlowTest extends TestCase
             'parent_last_name'    => 'Ramos',
             'parent_relationship' => 'mother',
             'parent_phone'        => '917-123-4567',
+            'consent'             => '1',
         ])->assertRedirect();
 
         $upd = LoaRequest::where('parent_loa_id', $ext->id)->where('is_update', true)->firstOrFail();
@@ -1176,6 +1189,78 @@ class StudentLoaRequestFlowTest extends TestCase
         // 8. PDF generates cleanly with Revision 4
         $pdfRes = $this->actingAs($cd)->get(route('staff.loa.pdf', $upd))->assertOk();
         $this->assertStringStartsWith('%PDF-', $pdfRes->getContent());
+    }
+
+    public function test_student_must_accept_consent_to_submit_or_resubmit_loa(): void
+    {
+        Mail::fake();
+        $this->seed();
+
+        $department = Department::where('code', 'DCS')->firstOrFail();
+        $program    = Program::where('department_id', $department->id)->firstOrFail();
+        $dh         = \App\Models\User::factory()->create(['role' => \App\Enums\UserRole::DepartmentHead, 'department_id' => $department->id]);
+
+        $this->listStudent('consent@evsu.edu.ph', '2024-8888', 'Carlo', '', 'Mendoza');
+        [$tok, $plainTok] = LoaAccessToken::issueForEmail('consent@evsu.edu.ph', [
+            'student_id' => '2024-8888',
+            'first_name' => 'Carlo',
+            'last_name'  => 'Mendoza',
+        ], '127.0.0.1');
+        $tok->update(['otp_verified' => true]);
+
+        $this->get(route('student.form.show', $plainTok))
+            ->assertOk()
+            ->assertSee('data-consent-checkbox', false)
+            ->assertSee('data-consent-submit', false)
+            ->assertSee('Terms, Conditions &amp; Data Privacy Consent', false);
+
+        $payload = [
+            'student_id'          => '2024-8888',
+            'first_name'          => 'Carlo',
+            'last_name'           => 'Mendoza',
+            'department_id'       => $department->id,
+            'program_id'          => $program->id,
+            'year_level'          => 'BSIT-1st',
+            'academic_year'       => '2026-2027',
+            'semester'            => 'first',
+            'start_date'          => now()->addDays(5)->toDateString(),
+            'return_date'         => now()->addMonths(3)->toDateString(),
+            'reason'              => 'Medical recovery.',
+            'parent_first_name'   => 'Ana',
+            'parent_last_name'    => 'Mendoza',
+            'parent_relationship' => 'mother',
+            'parent_phone'        => '917-123-4567',
+        ];
+
+        // Submitting form without consent fails and does not create a submitted LOA
+        $this->from(route('student.form.show', $plainTok))
+            ->post(route('student.form.store', $plainTok), $payload)
+            ->assertSessionHasErrors('consent');
+        $this->assertSame(0, LoaRequest::where('student_id', '2024-8888')->where('status', 'submitted')->count());
+
+        // With consent checked -> submits cleanly
+        $this->post(route('student.form.store', $plainTok), array_merge($payload, ['consent' => '1']))
+            ->assertRedirect(route('student.form.submitted', $plainTok));
+
+        $loa = LoaRequest::where('student_id', '2024-8888')->firstOrFail();
+        $this->actingAs($dh)->post(route('staff.loa.reject', $loa), ['reason' => 'Needs note.'])->assertRedirect();
+        $resubmitTok = $loa->fresh()->issueResubmitToken();
+
+        $this->get(route('student.resubmit.show', $resubmitTok))
+            ->assertOk()
+            ->assertSee('data-consent-checkbox', false)
+            ->assertSee('data-consent-submit', false);
+
+        // Resubmitting without consent is rejected
+        $this->from(route('student.resubmit.show', $resubmitTok))
+            ->post(route('student.resubmit.store', $resubmitTok), $payload)
+            ->assertSessionHasErrors('consent');
+        $this->assertSame('rejected', $loa->fresh()->status);
+
+        // Resubmitting with consent succeeds
+        $this->post(route('student.resubmit.store', $resubmitTok), array_merge($payload, ['consent' => '1']))
+            ->assertRedirect(route('student.resubmit.done', $resubmitTok));
+        $this->assertSame('submitted', $loa->fresh()->status);
     }
 
     private function listStudent(string $email, string $studentId, string $first, string $middle, string $last): void

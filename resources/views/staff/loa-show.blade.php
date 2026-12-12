@@ -238,23 +238,49 @@
                         @forelse ($loa->attachments as $file)
                             @php
                                 $ext  = strtolower(pathinfo($file->original_name, PATHINFO_EXTENSION));
+                                $mime = strtolower((string) $file->mime_type);
+                                $isImage = $file->isImage() || in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'gif'], true);
+                                $isPdf   = $mime === 'application/pdf' || $ext === 'pdf';
+                                $previewType = $isImage ? 'image' : ($isPdf ? 'pdf' : 'other');
+                                $previewUrl  = route('staff.loa.attachment', [$loa, $file]);
+                                $downloadUrl = route('staff.loa.attachment', [$loa, $file, 'download' => 1]);
+                                $fileMeta    = ($file->category?->label() ? $file->category->label().' · ' : '')
+                                    . number_format($file->size / 1024, 1) . ' KB · ' . strtoupper($ext ?: 'FILE');
                                 $icon = match(true) {
-                                    in_array($ext, ['jpg','jpeg','png','webp','gif']) => '🖼',
-                                    $ext === 'pdf'                                    => '📋',
-                                    in_array($ext, ['doc','docx'])                   => '📝',
-                                    default                                           => '📄',
+                                    $isImage                       => '🖼',
+                                    $isPdf                         => '📋',
+                                    in_array($ext, ['doc','docx']) => '📝',
+                                    default                        => '📄',
                                 };
                             @endphp
-                            <a href="{{ route('staff.loa.attachment', [$loa, $file]) }}"
-                               target="_blank" rel="noopener"
-                               class="group/file flex items-center gap-3 rounded-xl border border-maroon-900/10 bg-maroon-950/[0.02] px-4 py-2.5 transition hover:border-maroon-900/20 hover:bg-maroon-50">
-                                <span class="text-lg leading-none">{{ $icon }}</span>
-                                <div class="min-w-0 flex-1">
-                                    <p class="truncate text-sm font-medium text-maroon-950 group-hover/file:text-maroon-700">{{ $file->original_name }}</p>
-                                    <p class="text-xs text-maroon-900/40">{{ $file->category?->label() ? $file->category->label().' · ' : '' }}{{ number_format($file->size / 1024, 1) }} KB · {{ strtoupper($ext) }}</p>
+                            <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-maroon-900/10 bg-maroon-950/[0.02] px-4 py-2.5">
+                                <div class="flex min-w-0 flex-1 items-center gap-3">
+                                    <span class="text-lg leading-none">{{ $icon }}</span>
+                                    <div class="min-w-0 flex-1">
+                                        <p class="truncate text-sm font-medium text-maroon-950">{{ $file->original_name }}</p>
+                                        <p class="text-xs text-maroon-900/40">{{ $fileMeta }}</p>
+                                    </div>
                                 </div>
-                                <span class="shrink-0 text-xs font-semibold text-maroon-700 opacity-0 group-hover/file:opacity-100 transition">Open ↗</span>
-                            </a>
+                                <div class="flex shrink-0 items-center gap-2">
+                                    @if ($previewType !== 'other')
+                                        <button type="button"
+                                                data-attachment-preview-trigger
+                                                data-preview-type="{{ $previewType }}"
+                                                data-preview-url="{{ $previewUrl }}"
+                                                data-download-url="{{ $downloadUrl }}"
+                                                data-file-name="{{ $file->original_name }}"
+                                                data-file-meta="{{ $fileMeta }}"
+                                                class="inline-flex items-center rounded-lg border border-maroon-900/20 bg-white px-3 py-1.5 text-xs font-semibold text-maroon-800 hover:bg-cream-100">
+                                            Preview
+                                        </button>
+                                    @endif
+                                    <a href="{{ $downloadUrl }}"
+                                       download="{{ $file->original_name }}"
+                                       class="inline-flex items-center rounded-lg bg-maroon-800 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-maroon-700">
+                                        Download
+                                    </a>
+                                </div>
+                            </div>
                         @empty
                             <p class="text-sm italic text-maroon-900/50">No files attached to this application.</p>
                         @endforelse
@@ -678,6 +704,39 @@
         </div>
     </div>
 
+    {{-- Supporting Document Preview modal --}}
+    <div id="attachment-preview-modal"
+         class="fixed inset-0 z-50 hidden items-center justify-center bg-maroon-950/60 backdrop-blur-sm p-4"
+         role="dialog" aria-modal="true" aria-labelledby="attachment-preview-title">
+        <div class="w-full max-w-3xl rounded-2xl bg-white shadow-2xl overflow-hidden" style="max-width: 56rem;">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-maroon-900/10 px-6 py-4">
+                <div class="min-w-0 flex-1">
+                    <p class="text-xs font-semibold uppercase tracking-wider text-maroon-600">Supporting Document Preview</p>
+                    <h3 id="attachment-preview-title" class="mt-0.5 truncate text-base font-bold text-maroon-950"></h3>
+                    <p id="attachment-preview-meta" class="text-xs text-maroon-900/50"></p>
+                </div>
+                <div class="flex shrink-0 items-center gap-2">
+                    <a id="attachment-preview-newtab" href="#" target="_blank" rel="noopener"
+                       class="rounded-lg border border-maroon-900/20 bg-white px-3 py-1.5 text-xs font-semibold text-maroon-800 hover:bg-cream-100">
+                        Open in tab ↗
+                    </a>
+                    <a id="attachment-preview-download" href="#" download
+                       class="rounded-lg bg-maroon-800 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-maroon-700">
+                        Download
+                    </a>
+                    <button type="button" id="attachment-preview-close"
+                            class="rounded-lg border border-maroon-900/20 bg-white px-3 py-1.5 text-xs font-semibold text-maroon-700 hover:bg-maroon-50">
+                        Close
+                    </button>
+                </div>
+            </div>
+            <div class="bg-maroon-950/5 p-4 flex items-center justify-center" style="min-height: 20rem;">
+                <img id="attachment-preview-image" src="" alt="" class="hidden rounded-lg shadow-sm bg-white" style="max-height: 75vh; max-width: 100%; object-fit: contain;" />
+                <iframe id="attachment-preview-pdf" src="about:blank" title="Document preview" class="hidden w-full rounded-lg border border-maroon-900/10 bg-white" style="height: 75vh;"></iframe>
+            </div>
+        </div>
+    </div>
+
 @endsection
 
 @push('scripts')
@@ -775,7 +834,75 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     eCancelBtn?.addEventListener('click', eClose);
     eModal?.addEventListener('click', e => { if (e.target === eModal) eClose(); });
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') { close(); dClose(); eClose(); } });
+
+    // ── Supporting document preview modal ─────────────────────────────────────
+    const pModal    = document.getElementById('attachment-preview-modal');
+    const pTitle    = document.getElementById('attachment-preview-title');
+    const pMeta     = document.getElementById('attachment-preview-meta');
+    const pNewTab   = document.getElementById('attachment-preview-newtab');
+    const pDownload = document.getElementById('attachment-preview-download');
+    const pCloseBtn = document.getElementById('attachment-preview-close');
+    const pImage    = document.getElementById('attachment-preview-image');
+    const pPdf      = document.getElementById('attachment-preview-pdf');
+
+    const pOpen = (btn) => {
+        const type = btn.dataset.previewType;
+        const previewUrl = btn.dataset.previewUrl;
+        const downloadUrl = btn.dataset.downloadUrl;
+        const fileName = btn.dataset.fileName || 'Supporting Document';
+        const fileMeta = btn.dataset.fileMeta || '';
+
+        if (pTitle) pTitle.textContent = fileName;
+        if (pMeta) pMeta.textContent = fileMeta;
+        if (pNewTab) pNewTab.href = previewUrl;
+        if (pDownload) {
+            pDownload.href = downloadUrl;
+            pDownload.setAttribute('download', fileName);
+        }
+
+        if (pImage) {
+            pImage.classList.add('hidden');
+            pImage.removeAttribute('src');
+            pImage.alt = '';
+        }
+        if (pPdf) {
+            pPdf.classList.add('hidden');
+            pPdf.src = 'about:blank';
+        }
+
+        if (type === 'image' && pImage) {
+            pImage.src = previewUrl;
+            pImage.alt = fileName;
+            pImage.classList.remove('hidden');
+        } else if (type === 'pdf' && pPdf) {
+            pPdf.src = previewUrl;
+            pPdf.classList.remove('hidden');
+        }
+
+        pModal?.classList.remove('hidden');
+        pModal?.classList.add('flex');
+    };
+
+    const pClose = () => {
+        pModal?.classList.add('hidden');
+        pModal?.classList.remove('flex');
+        if (pImage) {
+            pImage.classList.add('hidden');
+            pImage.removeAttribute('src');
+        }
+        if (pPdf) {
+            pPdf.classList.add('hidden');
+            pPdf.src = 'about:blank';
+        }
+    };
+
+    document.querySelectorAll('[data-attachment-preview-trigger]').forEach(btn => {
+        btn.addEventListener('click', () => pOpen(btn));
+    });
+    pCloseBtn?.addEventListener('click', pClose);
+    pModal?.addEventListener('click', e => { if (e.target === pModal) pClose(); });
+
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') { close(); dClose(); eClose(); pClose(); } });
 });
 </script>
 @endpush

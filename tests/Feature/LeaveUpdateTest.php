@@ -213,6 +213,7 @@ class LeaveUpdateTest extends TestCase
             'parent_last_name'    => 'Reyes',
             'parent_relationship' => 'mother',
             'parent_phone'        => '917-123-4567',
+            'consent'             => '1',
         ]);
         $response1->assertSessionHasErrors(['return_date']);
 
@@ -232,6 +233,7 @@ class LeaveUpdateTest extends TestCase
             'parent_last_name'    => 'Reyes',
             'parent_relationship' => 'mother',
             'parent_phone'        => '917-123-4567',
+            'consent'             => '1',
         ]);
         $response2->assertSessionHasErrors(['return_date' => 'The minimum Leave of Absence period is one (1) month. Please select a valid leave duration.']);
 
@@ -251,6 +253,7 @@ class LeaveUpdateTest extends TestCase
             'parent_last_name'    => 'Reyes',
             'parent_relationship' => 'mother',
             'parent_phone'        => '917-123-4567',
+            'consent'             => '1',
         ]);
         $response3->assertRedirect();
 
@@ -441,6 +444,7 @@ class LeaveUpdateTest extends TestCase
             'parent_last_name' => 'Reyes',
             'parent_relationship' => \App\Enums\ParentRelationship::Mother->value,
             'parent_phone' => '917-123-4567',
+            'consent' => '1',
         ];
 
         // 1. Reject return_date >= parent return_date

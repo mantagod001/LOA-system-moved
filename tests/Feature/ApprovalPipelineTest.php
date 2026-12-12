@@ -720,13 +720,19 @@ class ApprovalPipelineTest extends TestCase
         });
     }
 
-    public function test_student_can_check_status_using_student_id_and_control_number(): void
+    public function test_student_can_check_status_using_control_number_only(): void
     {
         $loa = $this->createSubmittedLoa($this->dcs, $this->bsit);
 
+        $this->get(route('student.status'))
+            ->assertOk()
+            ->assertDontSee('id="student_id"', false);
+
+        $this->post(route('student.status'), [])
+            ->assertSessionHasErrors('control_number');
+
         $this->post(route('student.status'), [
             'control_number' => $loa->control_number,
-            'student_id'     => $loa->student_id,
         ])
         ->assertOk()
         ->assertSeeText($loa->control_number)
@@ -1121,6 +1127,7 @@ class ApprovalPipelineTest extends TestCase
             'parent_last_name' => 'Santos',
             'parent_relationship' => 'mother',
             'parent_phone' => '917-555-1234',
+            'consent' => '1',
         ])->assertRedirect(route('student.form.submitted', $plainToken));
 
         $loa = LoaRequest::query()->where('student_id', '2023-55555')->firstOrFail();
@@ -1205,6 +1212,7 @@ class ApprovalPipelineTest extends TestCase
             'parent_last_name' => 'Cruz',
             'parent_relationship' => 'mother',
             'parent_phone' => '917-555-8888',
+            'consent' => '1',
         ])->assertRedirect(route('student.form.submitted', $extPlain));
 
         $extLoa = LoaRequest::query()->where('is_extension', true)->where('student_id', '2022-88888')->firstOrFail();
@@ -1248,6 +1256,7 @@ class ApprovalPipelineTest extends TestCase
             'parent_last_name' => 'Cruz',
             'parent_relationship' => 'mother',
             'parent_phone' => '917-555-9999',
+            'consent' => '1',
         ])->assertRedirect(route('student.form.submitted', $updPlain));
 
         $updLoa = LoaRequest::query()->where('is_update', true)->where('student_id', '2022-99999')->firstOrFail();
@@ -1327,6 +1336,63 @@ class ApprovalPipelineTest extends TestCase
         ])->assertRedirect();
 
         Mail::assertNotSent(LoaOutcomeNoticeMail::class);
+    }
+
+    public function test_supporting_documents_support_inline_preview_and_download_for_all_supported_formats(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+
+        $dcsDh = User::factory()->create(['role' => UserRole::DepartmentHead, 'department_id' => $this->dcs->id]);
+        $loa = $this->createSubmittedLoa($this->dcs, $this->bsit);
+
+        $formats = [
+            ['name' => 'medical-cert.pdf', 'mime' => 'application/pdf', 'type' => 'pdf', 'body' => '%PDF-1.4 fake'],
+            ['name' => 'id-front.jpg', 'mime' => 'image/jpeg', 'type' => 'image', 'body' => 'fake-jpg'],
+            ['name' => 'id-back.jpeg', 'mime' => 'image/jpeg', 'type' => 'image', 'body' => 'fake-jpeg'],
+            ['name' => 'guardian-consent.png', 'mime' => 'image/png', 'type' => 'image', 'body' => 'fake-png'],
+            ['name' => 'barangay-cert.webp', 'mime' => 'image/webp', 'type' => 'image', 'body' => 'fake-webp'],
+        ];
+
+        $attachments = [];
+        foreach ($formats as $index => $spec) {
+            $path = "loa-attachments/{$loa->id}/file-{$index}-{$spec['name']}";
+            \Illuminate\Support\Facades\Storage::disk('local')->put($path, $spec['body']);
+            $attachments[] = [
+                'spec' => $spec,
+                'model' => $loa->attachments()->create([
+                    'original_name' => $spec['name'],
+                    'category' => \App\Enums\AttachmentCategory::Other->value,
+                    'path' => $path,
+                    'mime_type' => $spec['mime'],
+                    'size' => strlen($spec['body']),
+                ]),
+            ];
+        }
+
+        $showResponse = $this->actingAs($dcsDh)->get(route('staff.loa.show', $loa));
+        $showResponse->assertOk();
+
+        foreach ($attachments as ['spec' => $spec, 'model' => $attachment]) {
+            $previewUrl = route('staff.loa.attachment', [$loa, $attachment]);
+            $downloadUrl = route('staff.loa.attachment', [$loa, $attachment, 'download' => 1]);
+
+            $showResponse->assertSee($spec['name']);
+            $showResponse->assertSee('data-preview-type="' . $spec['type'] . '"', false);
+            $showResponse->assertSee('data-preview-url="' . e($previewUrl) . '"', false);
+            $showResponse->assertSee('data-download-url="' . e($downloadUrl) . '"', false);
+
+            // Default attachment URL previews inline instead of auto-downloading
+            $inlineRes = $this->actingAs($dcsDh)->get($previewUrl);
+            $inlineRes->assertOk();
+            $this->assertStringStartsWith('inline;', (string) $inlineRes->headers->get('content-disposition'));
+            $this->assertSame($spec['mime'], $inlineRes->headers->get('content-type'));
+            $this->assertSame('nosniff', $inlineRes->headers->get('x-content-type-options'));
+
+            // Explicit ?download=1 forces attachment download
+            $downloadRes = $this->actingAs($dcsDh)->get($downloadUrl);
+            $downloadRes->assertOk();
+            $this->assertStringStartsWith('attachment;', (string) $downloadRes->headers->get('content-disposition'));
+        }
     }
 
     private function seedLoas(int $dcsCount, int $dteCount): void

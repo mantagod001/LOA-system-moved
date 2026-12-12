@@ -77,6 +77,7 @@ class ResubmitController extends Controller
             'attachments.*'      => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:5120'],
             'attachment_categories' => ['nullable', 'array', 'max:10'],
             'attachment_categories.*' => ['nullable', 'string', Rule::enum(AttachmentCategory::class)],
+            'consent'            => ['accepted'],
         ], [
             'department_id.required'       => 'Please select your department.',
             'program_id.required'          => 'Please select your academic program.',
@@ -90,6 +91,7 @@ class ResubmitController extends Controller
             'parent_relationship.required' => 'Please select your relationship with your parent or guardian.',
             'parent_phone.required'        => 'Please enter an active contact number for your parent or guardian.',
             'parent_phone.regex'           => 'Enter a valid 10-digit Philippine mobile number, e.g. 917-123-4567.',
+            'consent.accepted'             => 'You must agree to the Terms, Conditions, and Data Privacy Notice before submitting.',
         ]);
 
         if ($dateError = $loa->validateLeavePeriod($validated)) {

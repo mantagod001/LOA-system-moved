@@ -19,17 +19,13 @@ class StatusController extends Controller
         if ($request->isMethod('post')) {
             $request->validate([
                 'control_number' => ['required', 'string', 'max:30'],
-                'student_id'     => ['required', 'string', 'regex:/^\d{4}-\d{4,6}$/'],
             ], [
                 'control_number.required' => 'Please enter your control number.',
-                'student_id.required'     => 'Please enter your student ID number.',
-                'student_id.regex'        => 'Student ID must follow the format YYYY-NNNNN, e.g. 2021-12345.',
             ]);
 
             $inputControl = trim($request->input('control_number'));
             $baseControl  = explode('.', $inputControl, 2)[0];
 
-            // Both control number (base or revision) AND student ID must match — prevents cross-student lookup.
             $loa = LoaRequest::query()
                 ->with([
                     'department',
@@ -47,7 +43,6 @@ class StatusController extends Controller
                         ->orWhere('control_number', $baseControl)
                         ->orWhere('control_number', 'like', addcslashes($baseControl, '%_\\') . '.%');
                 })
-                ->where('student_id', trim($request->input('student_id')))
                 ->whereIn('status', ['submitted', 'approved', 'rejected', 'discontinued'])
                 ->latest('id')
                 ->first();

@@ -352,6 +352,7 @@ class LeaveExtensionTest extends TestCase
             'parent_last_name'    => 'Dela Cruz',
             'parent_relationship' => 'father',
             'parent_phone'        => '917-123-4567',
+            'consent'             => '1',
         ]);
 
         $response->assertSessionHasErrors(['return_date' => 'The minimum Leave of Absence period is one (1) month. Please select a valid leave duration.']);
@@ -396,6 +397,7 @@ class LeaveExtensionTest extends TestCase
             'parent_last_name'    => 'Dela Cruz',
             'parent_relationship' => 'father',
             'parent_phone'        => '917-123-4567',
+            'consent'             => '1',
         ]);
 
         $response->assertSessionHasErrors(['return_date' => 'The total Leave of Absence period cannot exceed one (1) year (12 months) from the original start date.']);
@@ -436,6 +438,7 @@ class LeaveExtensionTest extends TestCase
             'parent_last_name'    => 'Dela Cruz',
             'parent_relationship' => 'father',
             'parent_phone'        => '917-123-4567',
+            'consent'             => '1',
         ]);
 
         $response->assertRedirect(route('student.form.submitted', ['token' => $plain]));

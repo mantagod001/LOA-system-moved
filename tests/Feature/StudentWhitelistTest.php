@@ -655,6 +655,7 @@ class StudentWhitelistTest extends TestCase
             'parent_last_name'    => 'Dela Cruz',
             'parent_relationship' => 'mother',
             'parent_phone'        => '917-123-4567',
+            'consent'             => '1',
             'attachment_categories' => ['medical', 'valid_id'],
             'attachments'         => [
                 UploadedFile::fake()->create('medical.pdf', 120, 'application/pdf'),

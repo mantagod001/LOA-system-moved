@@ -5,8 +5,7 @@
 @section('content')
 <x-page-shell eyebrow="LOA Status Check" title="Check your application status" width="2xl">
     <x-slot:lead>
-        Enter your control number and student ID number to view your application status.
-        Both must match to protect your information.
+        Enter your control number to view your application status.
     </x-slot:lead>
 
     {{-- Search form --}}
@@ -24,20 +23,6 @@
                 <p class="mt-1 text-sm text-maroon-600">{{ $message }}</p>
             @enderror
         </div>
-        <div>
-            <label for="student_id" class="block text-sm font-medium text-maroon-900">Student ID Number</label>
-            <input id="student_id" name="student_id" type="text"
-                   value="{{ old('student_id') }}"
-                   required autocomplete="off"
-                   inputmode="numeric"
-                   placeholder="e.g. 2021-12345"
-                   data-student-id-input
-                   class="mt-1 w-full rounded-xl border border-maroon-900/15 bg-cream-50 px-3 py-3 font-mono text-base outline-none focus:ring-2 focus:ring-maroon-700 @error('student_id') border-red-400 bg-red-50 @enderror">
-            <p class="mt-1 text-xs text-maroon-800/60">The student ID you entered when submitting your LOA request.</p>
-            @error('student_id')
-                <p class="mt-1 text-sm text-maroon-600">{{ $message }}</p>
-            @enderror
-        </div>
         <button type="submit"
                 class="w-full rounded-xl bg-maroon-800 px-4 py-3 text-base font-semibold text-cream-50 hover:bg-maroon-700">
             Check Status
@@ -49,7 +34,7 @@
         <div class="mt-5 rounded-2xl border border-red-200 bg-red-50 p-5">
             <p class="text-sm font-semibold text-red-700">No application found.</p>
             <p class="mt-1 text-sm text-red-700/80">
-                Make sure you entered the control number and student ID exactly as they appear in your confirmation email.
+                Make sure you entered the control number exactly as it appears in your confirmation email.
                 The control number looks like <span class="font-mono font-semibold">EVSU-OC-LOA-2026-0001</span>.
             </p>
         </div>

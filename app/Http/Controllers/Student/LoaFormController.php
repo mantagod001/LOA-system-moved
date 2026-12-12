@@ -110,6 +110,7 @@ class LoaFormController extends Controller
             'attachments.*' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:5120'],
             'attachment_categories' => ['nullable', 'array', 'max:10'],
             'attachment_categories.*' => ['nullable', 'string', Rule::enum(AttachmentCategory::class)],
+            'consent' => ['accepted'],
         ];
 
         $identityRules = ($loa->isExtension() || $loa->isUpdate()) ? [] : [
@@ -148,6 +149,7 @@ class LoaFormController extends Controller
             'parent_relationship.required' => 'Please select your relationship with your parent or guardian.',
             'parent_phone.required'        => 'Please enter an active contact number for your parent or guardian.',
             'parent_phone.regex'           => 'Enter a valid 10-digit Philippine mobile number, e.g. 917-123-4567.',
+            'consent.accepted'             => 'You must agree to the Terms, Conditions, and Data Privacy Notice before submitting.',
         ]);
 
         if (! $loa->isUpdate() && ! $loa->isExtension()) {
