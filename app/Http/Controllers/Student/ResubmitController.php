@@ -94,8 +94,8 @@ class ResubmitController extends Controller
             'consent.accepted'             => 'You must agree to the Terms, Conditions, and Data Privacy Notice before submitting.',
         ]);
 
-        if ($dateError = $loa->validateLeavePeriod($validated)) {
-            return back()->withInput()->withErrors(['return_date' => $dateError]);
+        if ($dateErrors = $loa->validateLeavePeriodErrors($validated)) {
+            return back()->withInput()->withErrors($dateErrors);
         }
 
         // Normalize phone: strip leading zero exactly once, then prepend +63

@@ -561,15 +561,7 @@ class LoaRequest extends Model
         $totalMonths = 0.0;
 
         foreach ($rootLeaves as $root) {
-            $cursor = $root;
-            $seen = [$cursor->id];
-            while ($next = $cursor->extensions()->where('status', 'approved')->latest('id')->first()) {
-                if (in_array($next->id, $seen, true)) {
-                    break;
-                }
-                $seen[] = $next->id;
-                $cursor = $next;
-            }
+            $cursor = static::resolveLatestDescendant($root, true);
 
             $effectiveReturn = $cursor->return_date;
             $start = $root->start_date;
@@ -580,6 +572,126 @@ class LoaRequest extends Model
         }
 
         return round($totalMonths, 1);
+    }
+
+    private static function resolveLatestDescendant(self $root, bool $approvedOnly): self
+    {
+        $cursor = $root;
+        $seen = [$cursor->id];
+
+        while (true) {
+            $query = $cursor->extensions()->latest('id');
+            if ($approvedOnly) {
+                $query->where('status', 'approved');
+            } else {
+                $query->whereNotIn('status', ['draft', 'rejected', 'discontinued']);
+            }
+
+            $next = $query->first();
+            if (! $next || in_array($next->id, $seen, true)) {
+                break;
+            }
+
+            $seen[] = $next->id;
+            $cursor = $next;
+        }
+
+        return $cursor;
+    }
+
+    /**
+     * Collect effective non-canceled (approved or submitted) leave periods for a student.
+     * Rejected, draft, and discontinued leaves are excluded so cancelled/rejected dates remain available.
+     *
+     * @return list<array{start: \Illuminate\Support\Carbon, end: \Illuminate\Support\Carbon}>
+     */
+    public static function nonCanceledLeavePeriodsForStudent(string $studentId, ?int $excludeRootLoaId = null): array
+    {
+        if (blank($studentId)) {
+            return [];
+        }
+
+        $rootLeaves = static::query()
+            ->where('student_id', $studentId)
+            ->whereNull('parent_loa_id')
+            ->whereNotIn('status', ['draft', 'rejected', 'discontinued'])
+            ->when($excludeRootLoaId, fn ($q) => $q->where('id', '!=', $excludeRootLoaId))
+            ->get();
+
+        $periods = [];
+
+        foreach ($rootLeaves as $root) {
+            $cursor = static::resolveLatestDescendant($root, false);
+
+            if ($root->start_date && $cursor->return_date) {
+                $periods[] = [
+                    'start' => $root->start_date->copy()->startOfDay(),
+                    'end'   => $cursor->return_date->copy()->startOfDay(),
+                ];
+            }
+        }
+
+        return $periods;
+    }
+
+    /**
+     * Earliest allowed start date (Y-m-d) after any prior non-canceled leave.
+     */
+    public static function minAllowedStartDateForStudent(string $studentId, ?int $excludeRootLoaId = null): ?string
+    {
+        $periods = static::nonCanceledLeavePeriodsForStudent($studentId, $excludeRootLoaId);
+        if ($periods === []) {
+            return null;
+        }
+
+        $latestEnd = collect($periods)
+            ->max(fn (array $period) => $period['end']->timestamp);
+
+        return $latestEnd
+            ? \Illuminate\Support\Carbon::createFromTimestamp($latestEnd)->addDay()->toDateString()
+            : null;
+    }
+
+    /**
+     * Latest non-canceled leave period for display or date-lock validation.
+     *
+     * @return array{start: \Illuminate\Support\Carbon, end: \Illuminate\Support\Carbon}|null
+     */
+    public static function latestNonCanceledLeavePeriod(string $studentId, ?int $excludeRootLoaId = null): ?array
+    {
+        $periods = static::nonCanceledLeavePeriodsForStudent($studentId, $excludeRootLoaId);
+        if ($periods === []) {
+            return null;
+        }
+
+        return collect($periods)
+            ->sortByDesc(fn (array $period) => $period['end']->timestamp)
+            ->first();
+    }
+
+    /**
+     * Check whether a proposed start date falls on or before any previous non-canceled leave's end date.
+     */
+    public static function previousLeaveDateConflict(string $studentId, \Illuminate\Support\Carbon $startDate, ?int $excludeRootLoaId = null): ?string
+    {
+        $latestPeriod = static::latestNonCanceledLeavePeriod($studentId, $excludeRootLoaId);
+        if (! $latestPeriod) {
+            return null;
+        }
+
+        if ($startDate->copy()->startOfDay()->lte($latestPeriod['end'])) {
+            $nextAllowed = $latestPeriod['end']->copy()->addDay();
+
+            return 'You cannot select a leave date on or before a previous non-canceled leave ('
+                . $latestPeriod['start']->format('F j, Y')
+                . ' – '
+                . $latestPeriod['end']->format('F j, Y')
+                . '). Choose a start date on or after '
+                . $nextAllowed->format('F j, Y')
+                . '.';
+        }
+
+        return null;
     }
 
     /**
@@ -1303,13 +1415,14 @@ class LoaRequest extends Model
      * and lock immutable academic/identity fields from the parent LOA for extensions and updates.
      *
      * @param  array<string, mixed>  $validated
+     * @return array<string, string>
      */
-    public function validateLeavePeriod(array &$validated): ?string
+    public function validateLeavePeriodErrors(array &$validated): array
     {
         if ($this->isUpdate()) {
             $parent = $this->parentLoa ?: ($this->parent_loa_id ? static::find($this->parent_loa_id) : null);
             if (! $parent?->return_date || ! $parent?->start_date) {
-                return 'The original leave could not be found.';
+                return ['return_date' => 'The original leave could not be found.'];
             }
 
             $newReturn = now()->parse($validated['return_date'])->startOfDay();
@@ -1317,22 +1430,22 @@ class LoaRequest extends Model
             $startDate = $parent->start_date->copy()->startOfDay();
 
             if ($newReturn->gte($currentReturn)) {
-                return 'The new return date must be earlier than your current expected return date (' . $parent->return_date->format('F j, Y') . ').';
+                return ['return_date' => 'The new return date must be earlier than your current expected return date (' . $parent->return_date->format('F j, Y') . ').'];
             }
 
             if ($newReturn->lt($startDate->copy()->addMonth())) {
-                return 'The minimum Leave of Absence period is one (1) month. Please select a valid leave duration.';
+                return ['return_date' => 'The minimum Leave of Absence period is one (1) month. Please select a valid leave duration.'];
             }
 
             $this->lockAcademicFieldsFromParent($validated, $parent);
 
-            return null;
+            return [];
         }
 
         if ($this->isExtension()) {
             $parent = $this->parentLoa ?: ($this->parent_loa_id ? static::find($this->parent_loa_id) : null);
             if (! $parent?->return_date) {
-                return 'The original leave could not be found.';
+                return ['return_date' => 'The original leave could not be found.'];
             }
 
             $minReturn = $parent->return_date->copy()->addMonth();
@@ -1340,51 +1453,71 @@ class LoaRequest extends Model
             $newReturn = now()->parse($validated['return_date'])->startOfDay();
 
             if ($newReturn->lt($minReturn)) {
-                return 'The minimum Leave of Absence period is one (1) month. Please select a valid leave duration.';
+                return ['return_date' => 'The minimum Leave of Absence period is one (1) month. Please select a valid leave duration.'];
             }
 
             if ($newReturn->gt($maxReturn)) {
-                return 'The total Leave of Absence period cannot exceed one (1) year (12 months) from the original start date.';
+                return ['return_date' => 'The total Leave of Absence period cannot exceed one (1) year (12 months) from the original start date.'];
             }
 
             $baseStart = $parent->start_date?->copy()->startOfDay() ?? $parent->return_date->copy()->startOfDay();
             $usedOtherLeaves = static::cumulativeUsedMonths($parent->student_id, $parent->rootLoaId());
             $proposedMonths = round($baseStart->floatDiffInMonths($newReturn), 1);
             if ($usedOtherLeaves + $proposedMonths > 12.0) {
-                return 'This extension would exceed the maximum allowable Leave of Absence limit of 12 months across your degree.';
+                return ['return_date' => 'This extension would exceed the maximum allowable Leave of Absence limit of 12 months across your degree.'];
             }
 
             $this->lockAcademicFieldsFromParent($validated, $parent);
 
-            return null;
+            return [];
         }
 
         $start = now()->parse($validated['start_date'])->startOfDay();
         $return = now()->parse($validated['return_date'])->startOfDay();
 
+        $studentId = $validated['student_id'] ?? $this->student_id;
+        if (filled($studentId)) {
+            $excludeId = $this->exists ? $this->rootLoaId() : null;
+            if ($conflict = static::previousLeaveDateConflict((string) $studentId, $start, $excludeId)) {
+                return ['start_date' => $conflict];
+            }
+        }
+
         if ($return->lt($start->copy()->addMonth())) {
-            return 'The minimum Leave of Absence period is one (1) month. Please select a valid leave duration.';
+            return ['return_date' => 'The minimum Leave of Absence period is one (1) month. Please select a valid leave duration.'];
         }
 
         if ($return->gt($start->copy()->addYear())) {
-            return 'The approved leave period cannot exceed one year.';
+            return ['return_date' => 'The approved leave period cannot exceed one year.'];
         }
 
-        $studentId = $validated['student_id'] ?? $this->student_id;
         if (filled($studentId)) {
             $excludeId = $this->exists ? $this->rootLoaId() : null;
             $remaining = static::remainingAllowableMonths($studentId, $excludeId);
             if ($remaining < 1.0) {
-                return 'You have reached the maximum allowable Leave of Absence limit of one (1) academic year (12 months).';
+                return ['return_date' => 'You have reached the maximum allowable Leave of Absence limit of one (1) academic year (12 months).'];
             }
 
             $proposedMonths = round($start->floatDiffInMonths($return), 1);
             if ($proposedMonths > $remaining) {
-                return "This leave duration ({$proposedMonths} months) exceeds your remaining allowable LOA balance of {$remaining} months (12 months maximum across all leaves).";
+                return ['return_date' => "This leave duration ({$proposedMonths} months) exceeds your remaining allowable LOA balance of {$remaining} months (12 months maximum across all leaves)."];
             }
         }
 
-        return null;
+        return [];
+    }
+
+    /**
+     * Validate start/return dates against Section 5.3, Section 6, and Section 11 rules
+     * and lock immutable academic/identity fields from the parent LOA for extensions and updates.
+     *
+     * @param  array<string, mixed>  $validated
+     */
+    public function validateLeavePeriod(array &$validated): ?string
+    {
+        $errors = $this->validateLeavePeriodErrors($validated);
+
+        return $errors === [] ? null : reset($errors);
     }
 
     /**

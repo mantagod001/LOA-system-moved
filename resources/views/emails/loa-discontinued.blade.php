@@ -79,7 +79,7 @@
                     <tr>
                         <td style="padding:24px 32px 0;">
                             <p style="margin:0 0 16px;font-size:13px;line-height:1.7;color:#4a0e18;">
-                                You can confirm this on Check LOA Status using your control number and student ID:
+                                You can confirm this on Check LOA Status using your control number:
                             </p>
                             <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 16px;">
                                 <tr>

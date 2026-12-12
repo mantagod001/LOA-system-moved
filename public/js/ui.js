@@ -505,11 +505,29 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             if (!leaveStart.value) {
+                leaveStart.setCustomValidity('');
+                leaveReturn.disabled = true;
                 leaveReturn.removeAttribute('min');
                 leaveReturn.removeAttribute('max');
-                if (leaveHint) leaveHint.textContent = 'Select a start date to see the allowed return date range.';
+                if (leaveHint) leaveHint.textContent = 'Select a start date first to unlock the allowed return date range (1 month to 12 months max).';
                 return;
             }
+
+            const minStartAttr = leaveStart.getAttribute('data-leave-min-start') || leaveStart.getAttribute('min');
+            if (minStartAttr && leaveStart.value < minStartAttr) {
+                const minStartObj = parseLocal(minStartAttr);
+                const msg = `Start date must be on or after ${formatHint(minStartObj)} (dates from your previous non-canceled leave cannot be reused).`;
+                leaveStart.setCustomValidity(msg);
+                leaveReturn.disabled = true;
+                leaveReturn.removeAttribute('min');
+                leaveReturn.removeAttribute('max');
+                if (leaveHint) leaveHint.textContent = msg;
+                return;
+            }
+
+            leaveStart.setCustomValidity('');
+            leaveReturn.disabled = false;
+
             const min = parseLocal(leaveStart.value);
             min.setMonth(min.getMonth() + 1);
             const minValue = toLocalIso(min);
@@ -545,6 +563,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         };
         leaveStart.addEventListener('change', syncLeaveLimit);
+        leaveStart.addEventListener('input', syncLeaveLimit);
         leaveReturn.addEventListener('change', syncLeaveLimit);
         syncLeaveLimit();
     }

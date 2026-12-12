@@ -169,8 +169,11 @@
                     </p>
                 @else
                     @php
-                        $newUsedMonths = \App\Models\LoaRequest::cumulativeUsedMonths((string) ($loa->student_id ?? ''));
-                        $newRemainingMonths = \App\Models\LoaRequest::remainingAllowableMonths((string) ($loa->student_id ?? ''));
+                        $excludeRootId = $loa->exists ? $loa->rootLoaId() : null;
+                        $newUsedMonths = \App\Models\LoaRequest::cumulativeUsedMonths((string) ($loa->student_id ?? ''), $excludeRootId);
+                        $newRemainingMonths = \App\Models\LoaRequest::remainingAllowableMonths((string) ($loa->student_id ?? ''), $excludeRootId);
+                        $latestLockedPeriod = \App\Models\LoaRequest::latestNonCanceledLeavePeriod((string) ($loa->student_id ?? ''), $excludeRootId);
+                        $minAllowedStartDate = $latestLockedPeriod ? $latestLockedPeriod['end']->copy()->addDay()->toDateString() : null;
                     @endphp
                     @if ($newUsedMonths > 0)
                         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200/70 pb-2 mb-2">
@@ -185,6 +188,11 @@
                         <p class="font-semibold">Leave duration requirements</p>
                         <p class="mt-1 text-amber-900/80">The minimum Leave of Absence period is <strong>one (1) month</strong> and the maximum allowed duration is <strong>one (1) year (12 months)</strong> from the expected start date.</p>
                     @endif
+                    @if ($latestLockedPeriod && $minAllowedStartDate)
+                        <p class="mt-1 text-amber-950">
+                            Previous leave period locked (<strong>{{ $latestLockedPeriod['start']->format('F j, Y') }} – {{ $latestLockedPeriod['end']->format('F j, Y') }}</strong>). Next start date must be on or after <strong>{{ $latestLockedPeriod['end']->copy()->addDay()->format('F j, Y') }}</strong>.
+                        </p>
+                    @endif
                 @endif
                 <p class="mt-1 font-medium" data-leave-limit-hint>Select a start date to see the allowed return date range.</p>
             </div>
@@ -194,6 +202,10 @@
                     <label for="start_date" class="block text-sm font-medium text-maroon-900">{{ $isChildFlow ? 'Original start date' : 'Expected start date' }}</label>
                     <input id="start_date" name="start_date" type="date" required data-leave-start
                         value="{{ old('start_date', $loa->start_date?->format('Y-m-d')) }}"
+                        @if (! $isChildFlow && ! empty($minAllowedStartDate))
+                            min="{{ $minAllowedStartDate }}"
+                            data-leave-min-start="{{ $minAllowedStartDate }}"
+                        @endif
                         @if ($isChildFlow) readonly @endif
                         class="mt-1 w-full rounded-xl border border-maroon-900/15 bg-cream-50 px-3 py-3 text-base outline-none ring-maroon-700 focus:ring-2 {{ $isChildFlow ? 'text-maroon-900/70' : '' }} @error('start_date') border-red-400 bg-red-50 @enderror">
                     @error('start_date') <p class="mt-1 text-sm text-maroon-600">{{ $message }}</p> @enderror

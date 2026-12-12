@@ -180,8 +180,8 @@ class LoaFormController extends Controller
             }
         }
 
-        if ($dateError = $loa->validateLeavePeriod($validated)) {
-            return back()->withInput()->withErrors(['return_date' => $dateError]);
+        if ($dateErrors = $loa->validateLeavePeriodErrors($validated)) {
+            return back()->withInput()->withErrors($dateErrors);
         }
 
         DB::transaction(function () use ($loa, $validated, $access, $request) {

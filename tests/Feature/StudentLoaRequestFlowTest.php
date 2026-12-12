@@ -1263,6 +1263,164 @@ class StudentLoaRequestFlowTest extends TestCase
         $this->assertSame('submitted', $loa->fresh()->status);
     }
 
+    public function test_student_cannot_reuse_dates_from_previous_non_canceled_leave_but_can_after_discontinuation(): void
+    {
+        Mail::fake();
+        $this->seed();
+
+        $department = Department::query()->where('code', 'DCS')->firstOrFail();
+        $program    = Program::query()->where('code', 'BSIT')->firstOrFail();
+
+        $this->listStudent('datelock@gmail.com', '2024-9001', 'Marco', '', 'Reyes');
+        $this->listStudent('canceled@gmail.com', '2024-9002', 'Lina', '', 'Cruz');
+
+        // 1) Student A had an approved leave from Jan 18, 2026 to May 23, 2026 (returned)
+        $t1 = LoaAccessToken::create([
+            'student_id'   => '2024-9001',
+            'full_name'    => 'Marco Reyes',
+            'first_name'   => 'Marco',
+            'last_name'    => 'Reyes',
+            'email'        => 'datelock@gmail.com',
+            'token_hash'   => hash('sha256', \Illuminate\Support\Str::random(40)),
+            'expires_at'   => now()->subDay(),
+            'used_at'      => now()->subMonths(5),
+            'otp_verified' => true,
+        ]);
+
+        LoaRequest::create([
+            'loa_access_token_id'    => $t1->id,
+            'control_number'         => 'EVSU-OC-LOA-2026-9001',
+            'student_id'             => '2024-9001',
+            'first_name'             => 'Marco',
+            'last_name'              => 'Reyes',
+            'full_name'              => 'Marco Reyes',
+            'email'                  => 'datelock@gmail.com',
+            'department_id'          => $department->id,
+            'program_id'             => $program->id,
+            'year_level'             => 'BSIT-2nd',
+            'academic_year'          => '2025-2026',
+            'semester'               => 'second',
+            'start_date'             => '2026-01-18',
+            'return_date'            => '2026-05-23',
+            'reason'                 => 'First medical leave.',
+            'parent_full_name'       => 'Elena Reyes',
+            'parent_relationship'    => 'Mother',
+            'parent_phone'           => '+639171234567',
+            'status'                 => 'approved',
+            'submitted_at'           => '2026-01-15',
+            'dept_head_status'       => \App\Enums\ApprovalStageStatus::Approved,
+            'saso_status'            => \App\Enums\ApprovalStageStatus::Approved,
+            'campus_director_status' => \App\Enums\ApprovalStageStatus::Approved,
+            'returned_at'            => '2026-05-23',
+        ]);
+
+        [$t2, $plain2] = LoaAccessToken::issueForEmail('datelock@gmail.com', [
+            'student_id' => '2024-9001',
+            'first_name' => 'Marco',
+            'last_name'  => 'Reyes',
+        ], '127.0.0.1');
+        $t2->update(['otp_verified' => true]);
+
+        // Form disables selecting Jan 18 .. May 23 and shows locked period notice (min=2026-05-24)
+        $this->get(route('student.form.show', $plain2))
+            ->assertOk()
+            ->assertSee('min="2026-05-24"', false)
+            ->assertSee('data-leave-min-start="2026-05-24"', false)
+            ->assertSee('January 18, 2026 – May 23, 2026');
+
+        $basePayload = [
+            'student_id'          => '2024-9001',
+            'first_name'          => 'Marco',
+            'last_name'           => 'Reyes',
+            'department_id'       => $department->id,
+            'program_id'          => $program->id,
+            'year_level'          => 'BSIT-2nd',
+            'academic_year'       => '2026-2027',
+            'semester'            => 'first',
+            'reason'              => 'Subsequent leave.',
+            'parent_first_name'   => 'Elena',
+            'parent_last_name'    => 'Reyes',
+            'parent_relationship' => 'mother',
+            'parent_phone'        => '917-123-4567',
+            'consent'             => '1',
+        ];
+
+        // Re-picking Jan 18, mid-leave Mar 10, or May 23 is blocked on start_date
+        foreach (['2026-01-18', '2026-03-10', '2026-05-23'] as $blockedStart) {
+            $this->post(route('student.form.store', $plain2), array_merge($basePayload, [
+                'start_date'  => $blockedStart,
+                'return_date' => '2026-07-25',
+            ]))->assertSessionHasErrors('start_date');
+        }
+
+        // Day after prior return_date (May 24) succeeds
+        $this->post(route('student.form.store', $plain2), array_merge($basePayload, [
+            'start_date'  => '2026-05-24',
+            'return_date' => '2026-07-24',
+        ]))->assertRedirect(route('student.form.submitted', $plain2));
+
+        // 2) Student B had Jan 18 – May 23 leave that was discontinued/canceled -> dates ARE allowed again
+        $t3 = LoaAccessToken::create([
+            'student_id'   => '2024-9002',
+            'full_name'    => 'Lina Cruz',
+            'first_name'   => 'Lina',
+            'last_name'    => 'Cruz',
+            'email'        => 'canceled@gmail.com',
+            'token_hash'   => hash('sha256', \Illuminate\Support\Str::random(40)),
+            'expires_at'   => now()->subDay(),
+            'used_at'      => now()->subMonths(5),
+            'otp_verified' => true,
+        ]);
+
+        LoaRequest::create([
+            'loa_access_token_id'    => $t3->id,
+            'control_number'         => 'EVSU-OC-LOA-2026-9002',
+            'student_id'             => '2024-9002',
+            'first_name'             => 'Lina',
+            'last_name'              => 'Cruz',
+            'full_name'              => 'Lina Cruz',
+            'email'                  => 'canceled@gmail.com',
+            'department_id'          => $department->id,
+            'program_id'             => $program->id,
+            'year_level'             => 'BSIT-2nd',
+            'academic_year'          => '2025-2026',
+            'semester'               => 'second',
+            'start_date'             => '2026-01-18',
+            'return_date'            => '2026-05-23',
+            'reason'                 => 'Cancelled leave.',
+            'parent_full_name'       => 'Rosa Cruz',
+            'parent_relationship'    => 'Mother',
+            'parent_phone'           => '+639171234567',
+            'status'                 => 'discontinued',
+            'discontinued_at'        => '2026-01-17',
+            'submitted_at'           => '2026-01-15',
+            'dept_head_status'       => \App\Enums\ApprovalStageStatus::Approved,
+            'saso_status'            => \App\Enums\ApprovalStageStatus::Approved,
+            'campus_director_status' => \App\Enums\ApprovalStageStatus::Approved,
+        ]);
+
+        [$t4, $plain4] = LoaAccessToken::issueForEmail('canceled@gmail.com', [
+            'student_id' => '2024-9002',
+            'first_name' => 'Lina',
+            'last_name'  => 'Cruz',
+        ], '127.0.0.1');
+        $t4->update(['otp_verified' => true]);
+
+        $this->get(route('student.form.show', $plain4))
+            ->assertOk()
+            ->assertDontSee('data-leave-min-start', false);
+
+        $this->post(route('student.form.store', $plain4), array_merge($basePayload, [
+            'student_id'        => '2024-9002',
+            'first_name'        => 'Lina',
+            'last_name'         => 'Cruz',
+            'parent_first_name' => 'Rosa',
+            'parent_last_name'  => 'Cruz',
+            'start_date'        => '2026-01-18',
+            'return_date'       => '2026-05-23',
+        ]))->assertRedirect(route('student.form.submitted', $plain4));
+    }
+
     private function listStudent(string $email, string $studentId, string $first, string $middle, string $last): void
     {
         StudentWhitelist::query()->create([

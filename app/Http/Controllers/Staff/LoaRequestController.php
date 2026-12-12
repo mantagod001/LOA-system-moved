@@ -290,7 +290,7 @@ class LoaRequestController extends Controller
         $message = "LOA {$loaRequest->control_number} marked as discontinued.";
         $message .= $emailed
             ? " The student was emailed at {$loaRequest->email}."
-            : ' The student email could not be sent. They can still check status with their control number and student ID.';
+            : ' The student email could not be sent. They can still check status with their control number.';
 
         return redirect()
             ->route('staff.loa.show', $loaRequest)

@@ -20,7 +20,7 @@ REASON
 {{ $loa->discontinuation_reason }}
 
 @endif
-Check your application here (control number + student ID):
+Check your application here (control number):
 {{ $statusUrl }}
 
 If you have questions or believe this was done in error, please contact
