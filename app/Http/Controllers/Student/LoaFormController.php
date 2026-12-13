@@ -250,34 +250,10 @@ class LoaFormController extends Controller
                 }
             }
 
-            $categories = $request->input('attachment_categories', []);
-            foreach ($request->file('attachments', []) as $index => $file) {
-                if (! $file) {
-                    continue;
-                }
-
-                $category = $categories[$index] ?? null;
-                if (! $category || ! AttachmentCategory::tryFrom($category)) {
-                    throw \Illuminate\Validation\ValidationException::withMessages([
-                        "attachment_categories.{$index}" => 'Choose a document type for each file.',
-                    ]);
-                }
-
-                $path = $file->store('loa-attachments/'.$loa->id, 'local');
-
-                $safeName = mb_substr(
-                    preg_replace('/[^\w.\-_ ]/u', '_', basename((string) $file->getClientOriginalName())),
-                    0, 255
-                );
-
-                $loa->attachments()->create([
-                    'original_name' => $safeName ?: 'attachment',
-                    'category'      => $category,
-                    'path'          => $path,
-                    'mime_type'     => $file->getMimeType() ?? 'application/octet-stream',
-                    'size'          => $file->getSize(),
-                ]);
-            }
+            $loa->storeUploadedAttachments(
+                $request->file('attachments', []),
+                $request->input('attachment_categories', []),
+            );
 
             $access->forceFill(['used_at' => now()])->save();
 

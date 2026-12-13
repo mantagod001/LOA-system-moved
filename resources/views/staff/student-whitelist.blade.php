@@ -48,6 +48,12 @@
                         class="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-600">
                     + Add Student
                 </button>
+                @if (auth()->user()?->role->is(\App\Enums\UserRole::SasoOfficer))
+                    <a href="{{ route('staff.loa.encode.create') }}"
+                       class="rounded-lg bg-maroon-800 px-3 py-2 text-sm font-semibold text-cream-50 shadow-sm hover:bg-maroon-700">
+                        + Encode Previous LOA
+                    </a>
+                @endif
             </div>
         </div>
         <div class="overflow-x-auto">

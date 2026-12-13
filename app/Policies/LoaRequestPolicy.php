@@ -15,7 +15,7 @@ class LoaRequestPolicy
         // Administrator gets full bypass for all abilities EXCEPT approve/reject/discontinue —
         // they are not part of the approval workflow and cannot act outside valid LOA statuses.
         if ($user->role->is(UserRole::Administrator)
-            && ! in_array($ability, ['approve', 'reject', 'discontinue', 'markReturned', 'markDidNotEnroll', 'reopen'], true)) {
+            && ! in_array($ability, ['approve', 'reject', 'discontinue', 'markReturned', 'markDidNotEnroll', 'reopen', 'sendExceededNotice'], true)) {
             return true;
         }
 
@@ -168,6 +168,10 @@ class LoaRequestPolicy
             return Response::deny("This application is currently in '{$loaRequest->status}' status and cannot be discontinued.");
         }
 
+        if ($loaRequest->returned_at !== null) {
+            return Response::deny('This LOA application has already been marked as returned and cannot be discontinued.');
+        }
+
         if ($user->role === UserRole::Guidance) {
             return Response::deny('Guidance counselors do not have permission to discontinue LOA applications.');
         }
@@ -202,8 +206,25 @@ class LoaRequestPolicy
         return $loaRequest->canBeMarkedReturnedBy($user);
     }
 
-    public function markDidNotEnroll(User $user, LoaRequest $loaRequest): bool
+    public function markDidNotEnroll(User $user, LoaRequest $loaRequest): Response|bool
     {
+        if (! $user->role->is(UserRole::SasoOfficer)) {
+            return Response::deny('Only SASO Officers can record Did Not Enroll.');
+        }
+
         return $loaRequest->canBeMarkedDidNotEnrollBy($user);
+    }
+
+    public function sendExceededNotice(User $user, LoaRequest $loaRequest): Response|bool
+    {
+        if (! $loaRequest->isOverdue()) {
+            return Response::deny('An Exceeded Leave notice can only be sent once the expected return date has passed.');
+        }
+
+        if (! $loaRequest->canSendExceededNoticeBy($user)) {
+            return Response::deny('Only SASO Officers can send an Exceeded Leave notice.');
+        }
+
+        return true;
     }
 }

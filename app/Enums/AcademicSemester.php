@@ -18,13 +18,13 @@ enum AcademicSemester: string
     }
 
     /** @return list<string> */
-    public static function yearOptions(?string $include = null): array
+    public static function yearOptions(?string $include = null, int $lookbackYears = 1): array
     {
         $now = now();
         $start = $now->month >= 6 ? $now->year : $now->year - 1;
         $years = [];
 
-        foreach (range($start - 1, $start + 1) as $year) {
+        foreach (range($start - max(1, $lookbackYears), $start + 1) as $year) {
             $years[] = $year.'-'.($year + 1);
         }
 

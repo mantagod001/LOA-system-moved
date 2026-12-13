@@ -146,26 +146,15 @@
         </form>
     </div>
 
-    @if ($overdueLoas->isNotEmpty())
-        <div class="mb-6 rounded-2xl border border-red-200 bg-red-50/70 p-5 shadow-sm">
-            <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div>
-                    <p class="text-xs font-semibold uppercase tracking-wider text-red-700">Exceeded leaves</p>
-                    <p class="mt-0.5 text-sm text-red-800/80">Expected return date has passed and staff have not marked the student as returned.</p>
-                </div>
-                <a href="{{ route('staff.dashboard', ['status' => 'overdue']) }}" class="text-xs font-semibold text-red-800 underline underline-offset-2">View all</a>
-            </div>
-            <ul class="divide-y divide-red-100">
-                @foreach ($overdueLoas as $overdue)
-                    <li class="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0">
-                        <div>
-                            <p class="font-mono text-sm font-bold text-maroon-950">{{ $overdue->control_number }}</p>
-                            <p class="text-sm text-maroon-900">{{ $overdue->full_name }} · due {{ $overdue->return_date?->format('M j, Y') }}</p>
-                        </div>
-                        <a href="{{ route('staff.loa.show', $overdue) }}" class="rounded-md border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-800 hover:bg-red-50">View</a>
-                    </li>
-                @endforeach
-            </ul>
+    @if (($stats['overdue'] ?? 0) > 0 && $filterStatus !== 'overdue')
+        <div class="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50/70 px-4 py-2.5 text-sm text-red-900">
+            <span>
+                <strong class="font-semibold">{{ $stats['overdue'] }} exceeded {{ $stats['overdue'] === 1 ? 'leave' : 'leaves' }}</strong>
+                <span class="text-red-800/80">· Expected return date has passed without recorded return.</span>
+            </span>
+            <a href="{{ route('staff.dashboard', ['status' => 'overdue']) }}" class="text-xs font-semibold text-red-800 underline underline-offset-2 hover:text-red-950">
+                View all &rarr;
+            </a>
         </div>
     @endif
 

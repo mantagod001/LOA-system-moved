@@ -4,13 +4,21 @@
 @section('title', 'Approval Pipeline & Records')
 
 @section('content')
-    <div class="mb-6 rounded-2xl border border-maroon-900/10 bg-white p-5 shadow-sm">
-        <p class="text-xs font-semibold uppercase tracking-wider text-maroon-600">Sequentially Enforced Order</p>
-        <h2 class="mt-1 text-lg font-semibold text-maroon-950">Sequential Approval Pipeline &amp; Authority Clearances</h2>
-        <p class="mt-2 text-sm text-maroon-900/70">
-            Approval sequence: <span class="font-semibold">Department Head → SASO Officer → Campus Director</span> for all leave requests and extensions.
-            Each stage must be approved before the next office can act. A rejection at any stage terminates the pipeline.
-        </p>
+    <div class="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-maroon-900/10 bg-white p-5 shadow-sm">
+        <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-maroon-600">Sequentially Enforced Order</p>
+            <h2 class="mt-1 text-lg font-semibold text-maroon-950">Sequential Approval Pipeline &amp; Authority Clearances</h2>
+            <p class="mt-2 text-sm text-maroon-900/70">
+                Approval sequence: <span class="font-semibold">Department Head → SASO Officer → Campus Director</span> for all leave requests and extensions.
+                Each stage must be approved before the next office can act. A rejection at any stage terminates the pipeline.
+            </p>
+        </div>
+        @if ($user->role->is(\App\Enums\UserRole::SasoOfficer))
+            <a href="{{ route('staff.loa.encode.create') }}"
+               class="shrink-0 rounded-xl bg-maroon-800 px-4 py-2.5 text-sm font-semibold text-cream-50 shadow-sm hover:bg-maroon-700">
+                + Encode Previous LOA
+            </a>
+        @endif
     </div>
 
     {{-- ── Status Navigation Tabs ─────────────────────────────────────────── --}}

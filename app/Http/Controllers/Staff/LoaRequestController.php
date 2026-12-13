@@ -136,6 +136,7 @@ class LoaRequestController extends Controller
             'discontinuedByActor',
             'returnedByActor',
             'didNotEnrollByActor',
+            'encodedByActor',
             'extensions',
             'rejectionHistory.rejectedByActor',
         ]);
@@ -344,5 +345,22 @@ class LoaRequestController extends Controller
         return redirect()
             ->route('staff.loa.show', $loaRequest)
             ->with('status', "LOA {$loaRequest->control_number} recorded as did not enroll for {$loaRequest->didNotEnrollTermLabel()}. This is a LeaveFlow note, not an SIS record.");
+    }
+
+    public function sendExceededNotice(LoaRequest $loaRequest): RedirectResponse
+    {
+        $this->authorize('sendExceededNotice', $loaRequest);
+
+        $sent = $loaRequest->sendExceededNotice();
+
+        if (! $sent) {
+            return redirect()
+                ->route('staff.loa.show', $loaRequest)
+                ->with('error', "Exceeded Leave notice email could not be sent to {$loaRequest->email}. Check mail settings or logs.");
+        }
+
+        return redirect()
+            ->route('staff.loa.show', $loaRequest)
+            ->with('status', "Exceeded Leave notice emailed to {$loaRequest->full_name} ({$loaRequest->email}).");
     }
 }

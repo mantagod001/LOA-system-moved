@@ -235,7 +235,8 @@ class UserController extends Controller
                     ->orWhere('registrar_by', $user->id)
                     ->orWhere('guidance_by', $user->id)
                     ->orWhere('campus_director_by', $user->id)
-                    ->orWhere('rejected_by', $user->id);
+                    ->orWhere('rejected_by', $user->id)
+                    ->orWhere('encoded_by', $user->id);
             })
             ->exists();
 

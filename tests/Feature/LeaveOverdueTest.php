@@ -229,17 +229,50 @@ class LeaveOverdueTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_admin_cannot_record_did_not_enroll(): void
+    public function test_only_saso_can_record_did_not_enroll_and_see_button(): void
     {
         $loa = $this->createApprovedLeave(now()->subDay()->toDateString());
+        $dcsDh = User::factory()->create(['role' => UserRole::DepartmentHead, 'department_id' => $this->dcs->id]);
+        $cd = User::factory()->create(['role' => UserRole::CampusDirector]);
+        $registrar = User::factory()->create(['role' => UserRole::Registrar]);
+        $guidance = User::factory()->create(['role' => UserRole::Guidance]);
         $admin = User::factory()->create(['role' => UserRole::Administrator]);
 
-        $this->actingAs($admin)
-            ->post(route('staff.loa.did-not-enroll', $loa), [
-                'academic_year' => '2026-2027',
-                'semester' => AcademicSemester::First->value,
-            ])
-            ->assertForbidden();
+        foreach ([$dcsDh, $cd, $registrar, $guidance, $admin] as $other) {
+            $this->actingAs($other)
+                ->get(route('staff.loa.show', $loa))
+                ->assertOk()
+                ->assertDontSeeText('Did not enroll this semester');
+
+            $this->actingAs($other)
+                ->post(route('staff.loa.did-not-enroll', $loa), [
+                    'academic_year' => '2026-2027',
+                    'semester' => AcademicSemester::First->value,
+                ])
+                ->assertForbidden();
+        }
+    }
+
+    public function test_cannot_discontinue_once_student_is_marked_returned(): void
+    {
+        $loa = $this->createApprovedLeave(now()->subDay()->toDateString());
+        $saso = User::factory()->create(['role' => UserRole::SasoOfficer]);
+        $dcsDh = User::factory()->create(['role' => UserRole::DepartmentHead, 'department_id' => $this->dcs->id]);
+
+        $loa->markReturned($saso);
+
+        foreach ([$saso, $dcsDh] as $staff) {
+            $this->actingAs($staff)
+                ->get(route('staff.loa.show', $loa))
+                ->assertOk()
+                ->assertDontSeeText('Mark as Discontinued');
+
+            $this->actingAs($staff)
+                ->post(route('staff.loa.discontinue', $loa), [
+                    'reason' => 'Too late to discontinue.',
+                ])
+                ->assertForbidden();
+        }
     }
 
     public function test_saso_cannot_mark_returned_before_expected_return_date_and_sees_cancel_leave_instead(): void

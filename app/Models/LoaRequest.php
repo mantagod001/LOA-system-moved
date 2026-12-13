@@ -4,10 +4,12 @@ namespace App\Models;
 
 use App\Enums\AcademicSemester;
 use App\Enums\ApprovalStageStatus;
+use App\Enums\AttachmentCategory;
 use App\Enums\UserRole;
 use App\Support\PersonName;
 use App\Mail\LoaApprovedMail;
 use App\Mail\LoaDiscontinuedMail;
+use App\Mail\LoaExceededNoticeMail;
 use App\Mail\LoaOutcomeNoticeMail;
 use App\Mail\LoaRejectedMail;
 use App\Mail\LoaResubmittedStaffMail;
@@ -72,6 +74,8 @@ class LoaRequest extends Model
         'did_not_enroll_academic_year',
         'did_not_enroll_semester',
         'return_reminder_sent_at',
+        'exceeded_notice_sent_at',
+        'encoded_by',
         'resubmit_token_hash',
         'resubmit_token_expires_at',
         'resubmit_count',
@@ -93,6 +97,7 @@ class LoaRequest extends Model
             'returned_at'             => 'datetime',
             'did_not_enroll_at'       => 'datetime',
             'return_reminder_sent_at' => 'datetime',
+            'exceeded_notice_sent_at' => 'datetime',
             'did_not_enroll_semester' => AcademicSemester::class,
             'resubmit_token_expires_at' => 'datetime',
             'dept_head_status'        => ApprovalStageStatus::class,
@@ -269,6 +274,11 @@ class LoaRequest extends Model
     public function didNotEnrollByActor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'did_not_enroll_by');
+    }
+
+    public function encodedByActor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'encoded_by');
     }
 
     public function rejectionHistory(): HasMany
@@ -1123,7 +1133,7 @@ class LoaRequest extends Model
      */
     public function canBeDiscontinuedBy(User $user): bool
     {
-        if (! in_array($this->status, ['submitted', 'approved'], true)) {
+        if (! in_array($this->status, ['submitted', 'approved'], true) || $this->returned_at !== null) {
             return false;
         }
 
@@ -1205,15 +1215,7 @@ class LoaRequest extends Model
             return false;
         }
 
-        return match ($user->role) {
-            UserRole::SasoOfficer,
-            UserRole::CampusDirector,
-            UserRole::Registrar,
-            UserRole::Guidance => true,
-            UserRole::DepartmentHead => $user->department_id
-                && (int) $user->department_id === (int) $this->department_id,
-            default => false,
-        };
+        return $user->role->is(UserRole::SasoOfficer);
     }
 
     public function markDidNotEnroll(User $user, string $academicYear, AcademicSemester $semester): void
@@ -1224,6 +1226,77 @@ class LoaRequest extends Model
             'did_not_enroll_academic_year' => $academicYear,
             'did_not_enroll_semester' => $semester,
         ]);
+    }
+
+    public function canSendExceededNoticeBy(User $user): bool
+    {
+        if (! $this->isOverdue()) {
+            return false;
+        }
+
+        return $user->role->is(UserRole::SasoOfficer);
+    }
+
+    public function sendExceededNotice(): bool
+    {
+        if (! $this->isOverdue() || ! filled($this->email)) {
+            return false;
+        }
+
+        try {
+            $this->loadMissing(['department', 'program']);
+            Mail::to($this->email)->send(new LoaExceededNoticeMail(
+                $this,
+                route('student.status'),
+                route('student.extend'),
+            ));
+
+            $this->forceFill(['exceeded_notice_sent_at' => now()])->save();
+
+            return true;
+        } catch (\Throwable $e) {
+            report($e);
+
+            return false;
+        }
+    }
+
+    /**
+     * Validate and store uploaded supporting documents on local disk.
+     *
+     * @param  array<int, mixed>  $files
+     * @param  array<int, mixed>  $categories
+     */
+    public function storeUploadedAttachments(array $files, array $categories): void
+    {
+        foreach ($files as $index => $file) {
+            if (! $file) {
+                continue;
+            }
+
+            $category = $categories[$index] ?? null;
+            if (! $category || ! AttachmentCategory::tryFrom((string) $category)) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    "attachment_categories.{$index}" => 'Choose a document type for each file.',
+                ]);
+            }
+
+            $path = $file->store('loa-attachments/' . $this->id, 'local');
+
+            $safeName = mb_substr(
+                preg_replace('/[^\w.\-_ ]/u', '_', basename((string) $file->getClientOriginalName())),
+                0,
+                255
+            );
+
+            $this->attachments()->create([
+                'original_name' => $safeName ?: 'attachment',
+                'category'      => $category,
+                'path'          => $path,
+                'mime_type'     => $file->getMimeType() ?? 'application/octet-stream',
+                'size'          => $file->getSize(),
+            ]);
+        }
     }
 
     // ── Resubmission ──────────────────────────────────────────────────────────

@@ -96,6 +96,11 @@
                 Revision {{ $loa->resubmit_count }}
             </span>
         @endif
+        @if ($loa->encodedByActor)
+            <span class="rounded-full border border-maroon-900/20 bg-cream-50 px-3 py-1 text-xs font-medium text-maroon-800">
+                Encoded by {{ $loa->encodedByActor->name }}
+            </span>
+        @endif
         @if ($loa->submitted_at)
             <span class="ml-auto text-xs text-maroon-800/50">Submitted {{ $loa->submitted_at->format('M j, Y g:i A') }}</span>
         @endif
@@ -558,6 +563,22 @@
                         class="block w-full rounded-xl border border-orange-400 bg-white px-4 py-2.5 text-center text-sm font-semibold text-orange-900 shadow-sm hover:bg-orange-50">
                     Did not enroll this semester
                 </button>
+            @endcan
+
+            @can('sendExceededNotice', $loa)
+                <form method="POST" action="{{ route('staff.loa.exceeded-notice', $loa) }}" class="m-0 space-y-1"
+                      onsubmit="return confirm({{ \Illuminate\Support\Js::from('Send an Exceeded Leave email notification to ' . $loa->email . '?') }});">
+                    @csrf
+                    <button type="submit"
+                            class="block w-full rounded-xl border border-red-400 bg-red-50 px-4 py-2.5 text-center text-sm font-semibold text-red-800 shadow-sm hover:bg-red-100">
+                        {{ $loa->exceeded_notice_sent_at ? 'Resend Exceeded Notice (Email)' : 'Send Exceeded Notice (Email)' }}
+                    </button>
+                    @if ($loa->exceeded_notice_sent_at)
+                        <p class="px-1 text-[11px] text-maroon-900/55">
+                            Exceeded notice last emailed {{ $loa->exceeded_notice_sent_at->format('M j, Y g:i A') }}.
+                        </p>
+                    @endif
+                </form>
             @endcan
 
             {{-- Discontinue button (shown separately — available even after approval, except when already shown as Cancel Leave above) --}}

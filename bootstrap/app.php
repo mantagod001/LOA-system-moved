@@ -99,5 +99,6 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withSchedule(function (Schedule $schedule): void {
         $schedule->command('loa:send-return-reminders')->dailyAt('08:00');
+        $schedule->command('loa:send-exceeded-notices')->dailyAt('08:05');
     })
     ->create();

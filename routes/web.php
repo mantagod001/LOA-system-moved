@@ -6,6 +6,7 @@ use App\Http\Controllers\Auth\InvitationController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\Staff\DashboardController;
+use App\Http\Controllers\Staff\EncodedLoaController;
 use App\Http\Controllers\Staff\LoaRequestController;
 use App\Http\Controllers\Staff\ProfileController;
 use App\Http\Controllers\Staff\ReportsController;
@@ -78,6 +79,10 @@ Route::middleware('auth')->group(function () {
     Route::post('/staff/students', [StudentWhitelistController::class, 'store'])->name('staff.students.store');
     Route::delete('/staff/students/{student}', [StudentWhitelistController::class, 'destroy'])->name('staff.students.destroy');
 
+    // SASO back-end encoding for pre-existing / previous approved LOAs
+    Route::get('/staff/loa/encode',  [EncodedLoaController::class, 'create'])->name('staff.loa.encode.create');
+    Route::post('/staff/loa/encode', [EncodedLoaController::class, 'store'])->name('staff.loa.encode.store');
+
     // LOA detail / approve / reject / PDF download (dept-scoped)
     Route::middleware('dept.scope')->group(function () {
         Route::get('/staff/loa/{loaRequest}',                        [LoaRequestController::class, 'show'])->name('staff.loa.show');
@@ -90,6 +95,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/staff/loa/{loaRequest}/discontinue',           [LoaRequestController::class, 'discontinue'])->name('staff.loa.discontinue');
         Route::post('/staff/loa/{loaRequest}/returned',              [LoaRequestController::class, 'markReturned'])->name('staff.loa.returned');
         Route::post('/staff/loa/{loaRequest}/did-not-enroll',        [LoaRequestController::class, 'markDidNotEnroll'])->name('staff.loa.did-not-enroll');
+        Route::post('/staff/loa/{loaRequest}/exceeded-notice',       [LoaRequestController::class, 'sendExceededNotice'])->name('staff.loa.exceeded-notice');
     });
 
     // Admin — user management (Administrator role only, enforced in controller)
