@@ -63,21 +63,35 @@ document.addEventListener('DOMContentLoaded', () => {
         navToggle.addEventListener('click', () => navPanel.classList.toggle('hidden'));
     }
 
-    // ── Role → department field visibility (register form) ───────────────────
+    // ── Role → department/program field visibility (register form) ────────────
     const roleSelect      = document.querySelector('[data-role-select]');
     const departmentWrap  = document.querySelector('[data-department-wrap]');
-    if (roleSelect && departmentWrap) {
-        const syncDepartment = () => {
-            const needs = roleSelect.value === 'department_head';
-            departmentWrap.classList.toggle('hidden', !needs);
-            const sel = departmentWrap.querySelector('select');
-            if (sel) {
-                sel.required = needs;
-                if (!needs) sel.value = '';
+    const programWrap     = document.querySelector('[data-program-wrap]');
+    if (roleSelect && (departmentWrap || programWrap)) {
+        const syncScopeFields = () => {
+            const needsDept = roleSelect.value === 'department_head';
+            const needsProg = roleSelect.value === 'program_coordinator';
+
+            if (departmentWrap) {
+                departmentWrap.classList.toggle('hidden', !needsDept);
+                const sel = departmentWrap.querySelector('select');
+                if (sel) {
+                    sel.required = needsDept;
+                    if (!needsDept) sel.value = '';
+                }
+            }
+
+            if (programWrap) {
+                programWrap.classList.toggle('hidden', !needsProg);
+                const psel = programWrap.querySelector('select');
+                if (psel) {
+                    psel.required = needsProg;
+                    if (!needsProg) psel.value = '';
+                }
             }
         };
-        roleSelect.addEventListener('change', syncDepartment);
-        syncDepartment();
+        roleSelect.addEventListener('change', syncScopeFields);
+        syncScopeFields();
     }
 
     // ── Password show/hide ───────────────────────────────────────────────────

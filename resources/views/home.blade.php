@@ -11,7 +11,7 @@
         ['group' => 'Requesting', 'question' => 'What documents can I attach?', 'keywords' => ['document', 'documents', 'attach', 'attachment', 'medical', 'requirements', 'upload', 'file', 'category'], 'answer' => 'Supporting documents are optional. You can upload up to 10 files (PDF, JPG, JPEG, PNG, or WEBP, up to 5 MB each) and choose a document type for each file: medical certificate, valid ID, parent/guardian consent, barangay certificate, affidavit, transcript/grades, or other supporting document.'],
         ['group' => 'Requesting', 'question' => 'I did not get the code', 'keywords' => ['did not get', 'no code', 'spam', 'verification code', 'otp', 'code'], 'answer' => 'Check your inbox and spam/junk folder for the 6-digit code (valid for 10 minutes). If it expired or you entered the wrong email, return to Request LOA, Extend leave, or Update leave to request a new code.'],
         ['group' => 'Requesting', 'question' => 'My link expired. What now?', 'keywords' => ['expired', 'link expired', 'invalid link', '24 hours'], 'answer' => 'Private form links expire 24 hours after they are sent (verification codes last 10 minutes). Go back to Request LOA, Extend leave, or Update leave and verify again to receive a fresh link.'],
-        ['group' => 'While it is reviewed', 'question' => 'Who approves a new leave?', 'keywords' => ['approve', 'approval', 'department head', 'saso', 'campus director', 'who approves', 'stages', 'pipeline'], 'answer' => 'All new leaves, extensions, and early return updates are reviewed sequentially by your Department Head, then SASO, then the Campus Director. You receive email updates at each stage. Registrar and Guidance view and update records after approval; they do not approve or reject requests.'],
+        ['group' => 'While it is reviewed', 'question' => 'Who approves a new leave?', 'keywords' => ['approve', 'approval', 'program coordinator', 'department head', 'saso', 'campus director', 'who approves', 'stages', 'pipeline'], 'answer' => 'All new leaves, extensions, and early return updates are reviewed sequentially by your Department Head, then SASO, then the Campus Director (Teacher Education requests start with the assigned Program Coordinator before Department Head). You receive email updates at each stage. Registrar and Guidance view and update records after approval; they do not approve or reject requests.'],
         ['group' => 'While it is reviewed', 'question' => 'How do I check my status?', 'keywords' => ['check status', 'check my status', 'where is my application', 'track my leave', 'status'], 'answer' => 'Choose Check LOA Status on the home page and enter the Control Number from your submission email. No student login is needed.'],
         ['group' => 'While it is reviewed', 'question' => 'Where is my control number?', 'keywords' => ['control number', 'where is my control', 'lost my number'], 'answer' => 'Your Control Number appears on the submission confirmation page and in your confirmation email. After approval, it also appears on your official LOA PDF.'],
         ['group' => 'While it is reviewed', 'question' => 'Can I change it after I submit?', 'keywords' => ['edit', 'change after', 'locked', 'already submitted'], 'answer' => 'Submitted applications cannot be edited. You can only edit an application if an office rejects it (using the resubmit link in that email), or modify an approved leave using Extend leave or Update leave.'],
@@ -66,7 +66,7 @@
                 @endguest
             </div>
             @guest
-                <p class="mt-5 text-sm text-maroon-800/70">Students do not create an account. Staff (Department Head, SASO, Campus Director, Registrar, Guidance) sign in here.</p>
+                <p class="mt-5 text-sm text-maroon-800/70">Students do not create an account. Staff (Program Coordinator, Department Head, SASO, Campus Director, Registrar, Guidance) sign in here.</p>
             @else
                 <p class="mt-5 text-sm text-maroon-800/70">Signed in as <strong>{{ auth()->user()->name }}</strong> &middot; {{ auth()->user()->role->label() }}.</p>
             @endguest
@@ -89,7 +89,7 @@
                 </li>
                 <li class="flex gap-4">
                     <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-maroon-800 text-sm font-bold text-cream-50">4</span>
-                    <span>Department Head, SASO, then Campus Director review all leaves, extensions, and early return updates in sequence.</span>
+                    <span>Department Head, SASO, then Campus Director review all leaves, extensions, and early return updates in sequence (Education starts with Program Coordinator).</span>
                 </li>
             </ol>
         </div>
@@ -109,7 +109,7 @@
         @foreach ([
             ['Public request', 'No student account needed. Verify your Student ID and name against the SASO list, then confirm any active email via a 6-digit code.'],
             ['Control Number', 'Each application gets an ID such as EVSU-OC-LOA-2026-0001 for tracking and the PDF.'],
-            ['Multi-level review', 'All leaves, extensions, and early return updates: Department Head → SASO → Campus Director.'],
+            ['Multi-level review', 'All leaves, extensions, and early return updates: Department Head → SASO → Campus Director (Education starts with Program Coordinator).'],
             ['Registrar & Guidance', 'After Campus Director approval, Registrar and Guidance update office records. They do not approve the leave.'],
             ['Return follow-up', 'Seven days before your return date, you receive a reminder email. Enroll at the Registrar, or file Extend leave / Update leave beforehand. Once marked Returned, download your Certificate of Return PDF from Check LOA Status.'],
             ['Staff workspace', 'Employees are invited by the System Administrator to access their office queue.'],

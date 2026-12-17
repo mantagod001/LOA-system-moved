@@ -25,6 +25,7 @@ class User extends Authenticatable
         'password',
         'role',
         'department_id',
+        'program_id',
         'invitation_token',
         'invitation_sent_at',
         'invitation_accepted_at',
@@ -59,6 +60,26 @@ class User extends Authenticatable
     public function department(): BelongsTo
     {
         return $this->belongsTo(Department::class);
+    }
+
+    public function program(): BelongsTo
+    {
+        return $this->belongsTo(Program::class);
+    }
+
+    public function scopeDescription(string $fallback = 'Campus-wide'): string
+    {
+        if ($this->role->needsProgram()) {
+            return $this->program?->code
+                ? "{$this->program->code} ({$this->department?->code})"
+                : ($this->department?->name ?? 'Unassigned program');
+        }
+
+        if ($this->role->needsDepartment()) {
+            return $this->department?->name ?? 'Unassigned department';
+        }
+
+        return $fallback;
     }
 
     // ── Invitation helpers ────────────────────────────────────────────────────
@@ -112,6 +133,11 @@ class User extends Authenticatable
 
     public function canViewLoaRequest(LoaRequest $request): bool
     {
+        if ($this->role->is(UserRole::ProgramCoordinator)) {
+            return $this->program_id !== null
+                && (int) $request->program_id === (int) $this->program_id;
+        }
+
         if ($this->role->is(UserRole::DepartmentHead)) {
             return $this->department_id !== null
                 && (int) $request->department_id === (int) $this->department_id;

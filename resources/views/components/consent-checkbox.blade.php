@@ -4,7 +4,7 @@
     </p>
     <p class="text-xs leading-relaxed text-maroon-800/80">
         By submitting this application, I certify that all information and supporting documents provided are true, complete, and accurate.
-        I understand that my personal details and records will be processed by authorized EVSU Ormoc Campus offices (Department Head, SASO, Campus Director, Registrar, and Guidance Office) solely for Leave of Absence evaluation and academic record management in accordance with university policies and the Data Privacy Act of 2012 (RA 10173).
+        I understand that my personal details and records will be processed by authorized EVSU Ormoc Campus offices (Program Coordinator where applicable, Department Head, SASO, Campus Director, Registrar, and Guidance Office) solely for Leave of Absence evaluation and academic record management in accordance with university policies and the Data Privacy Act of 2012 (RA 10173).
         I also acknowledge the minimum 1-month leave requirement, the 12-month maximum degree allowance, and my responsibility to enroll at the Registrar or file an extension/update before my leave expires.
     </p>
 

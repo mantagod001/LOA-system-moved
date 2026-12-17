@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Enums\UserRole;
 use App\Models\Department;
+use App\Models\Program;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
@@ -20,6 +21,12 @@ class StaffUsersSeeder extends Seeder
         $doe = Department::query()->where('code', 'DOE')->first();
         $dit = Department::query()->where('code', 'DIT')->first();
 
+        $beed     = Program::query()->where('code', 'BEED')->first();
+        $bsedMath = Program::query()->where('code', 'BSED-MATH')->first();
+        $bsedSci  = Program::query()->where('code', 'BSED-SCI')->first();
+        $bped     = Program::query()->where('code', 'BPED')->first();
+        $btvted   = Program::query()->where('code', 'BTVTED')->first();
+
         $users = [
             [
                 'first_name' => 'System',
@@ -28,6 +35,52 @@ class StaffUsersSeeder extends Seeder
                 'email' => 'admin@evsu.edu.ph',
                 'role' => UserRole::Administrator,
                 'department_id' => null,
+                'program_id' => null,
+            ],
+            [
+                'first_name' => 'BEED',
+                'middle_name' => null,
+                'last_name' => 'Coordinator',
+                'email' => 'dte.beed.coord@evsu.edu.ph',
+                'role' => UserRole::ProgramCoordinator,
+                'department_id' => $dte?->id,
+                'program_id' => $beed?->id,
+            ],
+            [
+                'first_name' => 'BSED Math',
+                'middle_name' => null,
+                'last_name' => 'Coordinator',
+                'email' => 'dte.bsed.math@evsu.edu.ph',
+                'role' => UserRole::ProgramCoordinator,
+                'department_id' => $dte?->id,
+                'program_id' => $bsedMath?->id,
+            ],
+            [
+                'first_name' => 'BSED Science',
+                'middle_name' => null,
+                'last_name' => 'Coordinator',
+                'email' => 'dte.bsed.sci@evsu.edu.ph',
+                'role' => UserRole::ProgramCoordinator,
+                'department_id' => $dte?->id,
+                'program_id' => $bsedSci?->id,
+            ],
+            [
+                'first_name' => 'BPED',
+                'middle_name' => null,
+                'last_name' => 'Coordinator',
+                'email' => 'dte.bped@evsu.edu.ph',
+                'role' => UserRole::ProgramCoordinator,
+                'department_id' => $dte?->id,
+                'program_id' => $bped?->id,
+            ],
+            [
+                'first_name' => 'BTVTED',
+                'middle_name' => null,
+                'last_name' => 'Coordinator',
+                'email' => 'dte.btvted@evsu.edu.ph',
+                'role' => UserRole::ProgramCoordinator,
+                'department_id' => $dte?->id,
+                'program_id' => $btvted?->id,
             ],
             [
                 'first_name' => 'Joseph Jaymel',
@@ -36,6 +89,7 @@ class StaffUsersSeeder extends Seeder
                 'email' => 'dcs.head@evsu.edu.ph',
                 'role' => UserRole::DepartmentHead,
                 'department_id' => $dcs?->id,
+                'program_id' => null,
             ],
             [
                 'first_name' => 'Guillermo',
@@ -44,6 +98,7 @@ class StaffUsersSeeder extends Seeder
                 'email' => 'dte.head@evsu.edu.ph',
                 'role' => UserRole::DepartmentHead,
                 'department_id' => $dte?->id,
+                'program_id' => null,
             ],
             [
                 'first_name' => 'Lyra',
@@ -52,6 +107,7 @@ class StaffUsersSeeder extends Seeder
                 'email' => 'htm.head@evsu.edu.ph',
                 'role' => UserRole::DepartmentHead,
                 'department_id' => $htm?->id,
+                'program_id' => null,
             ],
             [
                 'first_name' => 'Engr. Ruderico',
@@ -60,6 +116,7 @@ class StaffUsersSeeder extends Seeder
                 'email' => 'doe.head@evsu.edu.ph',
                 'role' => UserRole::DepartmentHead,
                 'department_id' => $doe?->id,
+                'program_id' => null,
             ],
             [
                 'first_name' => 'Alan Reynaldo',
@@ -68,6 +125,7 @@ class StaffUsersSeeder extends Seeder
                 'email' => 'dit.head@evsu.edu.ph',
                 'role' => UserRole::DepartmentHead,
                 'department_id' => $dit?->id,
+                'program_id' => null,
             ],
             [
                 'first_name' => 'Joergen',
@@ -76,6 +134,7 @@ class StaffUsersSeeder extends Seeder
                 'email' => 'saso@evsu.edu.ph',
                 'role' => UserRole::SasoOfficer,
                 'department_id' => null,
+                'program_id' => null,
             ],
             [
                 'first_name' => 'Maricel',
@@ -84,6 +143,7 @@ class StaffUsersSeeder extends Seeder
                 'email' => 'director@evsu.edu.ph',
                 'role' => UserRole::CampusDirector,
                 'department_id' => null,
+                'program_id' => null,
             ],
             [
                 'first_name' => 'Jonnah',
@@ -92,6 +152,7 @@ class StaffUsersSeeder extends Seeder
                 'email' => 'registrar@evsu.edu.ph',
                 'role' => UserRole::Registrar,
                 'department_id' => null,
+                'program_id' => null,
             ],
             [
                 'first_name' => 'Charlene',
@@ -100,6 +161,7 @@ class StaffUsersSeeder extends Seeder
                 'email' => 'guidance@evsu.edu.ph',
                 'role' => UserRole::Guidance,
                 'department_id' => null,
+                'program_id' => null,
             ],
         ];
 
@@ -113,6 +175,7 @@ class StaffUsersSeeder extends Seeder
                     'last_name'     => $record['last_name'],
                     'role'          => $record['role'],
                     'department_id' => $record['department_id'],
+                    'program_id'    => $record['program_id'] ?? null,
                 ]);
                 continue;
             }
@@ -125,6 +188,7 @@ class StaffUsersSeeder extends Seeder
                 'password'                => $password,
                 'role'                    => $record['role'],
                 'department_id'           => $record['department_id'],
+                'program_id'              => $record['program_id'] ?? null,
                 // Seeded accounts are pre-activated — no invitation flow needed.
                 'invitation_accepted_at'  => now(),
                 'email_verified_at'       => now(),

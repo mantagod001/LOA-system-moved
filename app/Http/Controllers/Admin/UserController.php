@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Mail\StaffInvitationMail;
 use App\Models\Department;
 use App\Models\LoaRequest;
+use App\Models\Program;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
@@ -38,7 +39,7 @@ class UserController extends Controller
         ];
 
         $users = User::query()
-            ->with('department')
+            ->with(['department', 'program'])
             ->when($search !== '', function ($query) use ($search) {
                 $like = '%' . addcslashes($search, '%_\\') . '%';
                 $query->where(function ($sub) use ($like) {
@@ -80,31 +81,13 @@ class UserController extends Controller
         return view('admin.users.create', [
             'roles'       => UserRole::cases(),
             'departments' => Department::query()->orderBy('name')->get(),
+            'dtePrograms' => $this->educationPrograms(),
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
-        if ($request->has('email')) {
-            $request->merge([
-                'email' => strtolower(trim((string) $request->input('email'))),
-            ]);
-        }
-
-        $role = UserRole::tryFrom((string) $request->input('role'));
-
-        $validated = $request->validate([
-            'first_name'    => ['required', 'string', 'max:100'],
-            'middle_name'   => ['nullable', 'string', 'max:100'],
-            'last_name'     => ['required', 'string', 'max:100'],
-            'email'         => ['required', 'email', 'max:255', 'unique:users,email'],
-            'role'          => ['required', Rule::in(array_map(fn (UserRole $r) => $r->value, UserRole::cases()))],
-            'department_id' => [
-                Rule::requiredIf($role?->needsDepartment() ?? false),
-                'nullable',
-                'exists:departments,id',
-            ],
-        ]);
+        ['role' => $role, 'validated' => $validated, 'department_id' => $departmentId, 'program_id' => $programId] = $this->validateStaffPayload($request);
 
         $user = User::create([
             'first_name'    => $validated['first_name'],
@@ -113,7 +96,8 @@ class UserController extends Controller
             'email'         => strtolower($validated['email']),
             'password'      => bcrypt(\Illuminate\Support\Str::random(32)),
             'role'          => $validated['role'],
-            'department_id' => $role?->needsDepartment() ? $validated['department_id'] : null,
+            'department_id' => $departmentId,
+            'program_id'    => $programId,
         ]);
 
         try {
@@ -140,6 +124,7 @@ class UserController extends Controller
             'invitee'     => $user,
             'roles'       => UserRole::cases(),
             'departments' => Department::query()->orderBy('name')->get(),
+            'dtePrograms' => $this->educationPrograms(),
         ]);
     }
 
@@ -149,26 +134,7 @@ class UserController extends Controller
             return back()->withErrors(['role' => 'You cannot edit your own account here.']);
         }
 
-        if ($request->has('email')) {
-            $request->merge([
-                'email' => strtolower(trim((string) $request->input('email'))),
-            ]);
-        }
-
-        $role = UserRole::tryFrom((string) $request->input('role'));
-
-        $validated = $request->validate([
-            'first_name'    => ['required', 'string', 'max:100'],
-            'middle_name'   => ['nullable', 'string', 'max:100'],
-            'last_name'     => ['required', 'string', 'max:100'],
-            'email'         => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
-            'role'          => ['required', Rule::in(array_map(fn (UserRole $r) => $r->value, UserRole::cases()))],
-            'department_id' => [
-                Rule::requiredIf($role?->needsDepartment() ?? false),
-                'nullable',
-                'exists:departments,id',
-            ],
-        ]);
+        ['role' => $role, 'validated' => $validated, 'department_id' => $departmentId, 'program_id' => $programId] = $this->validateStaffPayload($request, $user);
 
         if (
             $user->role->is(UserRole::Administrator)
@@ -183,7 +149,8 @@ class UserController extends Controller
             'middle_name'   => $validated['middle_name'] ?? null,
             'last_name'     => $validated['last_name'],
             'role'          => $validated['role'],
-            'department_id' => $role?->needsDepartment() ? $validated['department_id'] : null,
+            'department_id' => $departmentId,
+            'program_id'    => $programId,
         ];
 
         $wasActivated = $user->isActivated();
@@ -230,7 +197,8 @@ class UserController extends Controller
 
         $hasLoaHistory = LoaRequest::query()
             ->where(function ($query) use ($user) {
-                $query->where('dept_head_by', $user->id)
+                $query->where('program_coordinator_by', $user->id)
+                    ->orWhere('dept_head_by', $user->id)
                     ->orWhere('saso_by', $user->id)
                     ->orWhere('registrar_by', $user->id)
                     ->orWhere('guidance_by', $user->id)
@@ -303,5 +271,83 @@ class UserController extends Controller
         Mail::to($user->email)->send(
             new StaffInvitationMail($user, $setupUrl, auth()->user()->name)
         );
+    }
+
+    private function educationDepartmentId(): ?int
+    {
+        return Department::query()
+            ->where('code', LoaRequest::EDUCATION_DEPARTMENT_CODE)
+            ->value('id');
+    }
+
+    /** @return \Illuminate\Database\Eloquent\Collection<int, Program> */
+    private function educationPrograms(): \Illuminate\Database\Eloquent\Collection
+    {
+        $dteId = $this->educationDepartmentId();
+        if (! $dteId) {
+            return new \Illuminate\Database\Eloquent\Collection();
+        }
+
+        return Program::query()
+            ->where('department_id', $dteId)
+            ->orderBy('name')
+            ->get(['id', 'code', 'name']);
+    }
+
+    /**
+     * Validate staff account payload and derive department/program assignments for store & update.
+     *
+     * @return array{role: ?UserRole, validated: array<string, mixed>, department_id: ?int, program_id: ?int}
+     */
+    private function validateStaffPayload(Request $request, ?User $ignoreUser = null): array
+    {
+        if ($request->has('email')) {
+            $request->merge([
+                'email' => strtolower(trim((string) $request->input('email'))),
+            ]);
+        }
+
+        $role = UserRole::tryFrom((string) $request->input('role'));
+        $dteId = $this->educationDepartmentId();
+
+        $emailUnique = Rule::unique('users', 'email');
+        if ($ignoreUser) {
+            $emailUnique->ignore($ignoreUser->id);
+        }
+
+        $validated = $request->validate([
+            'first_name'    => ['required', 'string', 'max:100'],
+            'middle_name'   => ['nullable', 'string', 'max:100'],
+            'last_name'     => ['required', 'string', 'max:100'],
+            'email'         => ['required', 'email', 'max:255', $emailUnique],
+            'role'          => ['required', Rule::in(array_map(fn (UserRole $r) => $r->value, UserRole::cases()))],
+            'department_id' => [
+                Rule::requiredIf($role?->needsDepartment() ?? false),
+                'nullable',
+                'exists:departments,id',
+            ],
+            'program_id'    => [
+                Rule::requiredIf($role?->needsProgram() ?? false),
+                'nullable',
+                Rule::exists('programs', 'id')->where(fn ($q) => $q->where('department_id', $dteId ?: 0)),
+            ],
+        ], [
+            'program_id.required' => 'Please select an Education program for the Program Coordinator.',
+            'program_id.exists'   => 'Program Coordinators can only be assigned to programs under the Department of Teacher Education.',
+        ]);
+
+        $programId = $role?->needsProgram() ? (int) $validated['program_id'] : null;
+        $departmentId = match (true) {
+            $role?->needsProgram() ?? false    => $dteId,
+            $role?->needsDepartment() ?? false => (int) $validated['department_id'],
+            default                            => null,
+        };
+
+        return [
+            'role'          => $role,
+            'validated'     => $validated,
+            'department_id' => $departmentId,
+            'program_id'    => $programId,
+        ];
     }
 }

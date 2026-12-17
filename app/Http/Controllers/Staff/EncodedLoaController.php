@@ -110,6 +110,18 @@ class EncodedLoaController extends Controller
         $now = now();
 
         $loa = DB::transaction(function () use ($request, $validated, $normalizedId, $email, $phone, $saso, $now, $markReturned): LoaRequest {
+            $dept = \App\Models\Department::query()->find($validated['department_id']);
+            $needsCoordinator = strtoupper((string) $dept?->code) === LoaRequest::EDUCATION_DEPARTMENT_CODE;
+
+            $programCoordinator = $needsCoordinator
+                ? User::query()
+                    ->where('role', UserRole::ProgramCoordinator->value)
+                    ->where('program_id', $validated['program_id'])
+                    ->orderByRaw('CASE WHEN invitation_accepted_at IS NOT NULL THEN 0 ELSE 1 END')
+                    ->latest('id')
+                    ->first()
+                : null;
+
             $deptHead = User::query()
                 ->where('role', UserRole::DepartmentHead->value)
                 ->where('department_id', $validated['department_id'])
@@ -164,9 +176,12 @@ class EncodedLoaController extends Controller
                 'parent_last_name'       => $validated['parent_last_name'],
                 'parent_relationship'    => ParentRelationship::from($validated['parent_relationship'])->label(),
                 'parent_phone'           => $phone,
-                'status'                 => 'approved',
-                'submitted_at'           => $now,
-                'dept_head_status'       => ApprovalStageStatus::Approved,
+                'status'                     => 'approved',
+                'submitted_at'               => $now,
+                'program_coordinator_status' => $needsCoordinator ? ApprovalStageStatus::Approved : null,
+                'program_coordinator_at'     => $needsCoordinator && $programCoordinator ? $now : null,
+                'program_coordinator_by'     => $needsCoordinator ? $programCoordinator?->id : null,
+                'dept_head_status'           => ApprovalStageStatus::Approved,
                 'dept_head_at'           => $deptHead ? $now : null,
                 'dept_head_by'           => $deptHead?->id,
                 'saso_status'            => ApprovalStageStatus::Approved,
@@ -216,7 +231,7 @@ class EncodedLoaController extends Controller
             return $loa;
         });
 
-        $loa->load(['department', 'program', 'deptHeadActor', 'sasoActor', 'campusDirectorActor', 'encodedByActor', 'attachments']);
+        $loa->load(['department', 'program', 'programCoordinatorActor', 'deptHeadActor', 'sasoActor', 'campusDirectorActor', 'encodedByActor', 'attachments']);
 
         $mailNotes = [];
         if ($request->boolean('notify_student')) {

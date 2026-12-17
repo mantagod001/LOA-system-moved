@@ -11,10 +11,16 @@
 <x-page-shell eyebrow="EVSU-SASO-F-040" title="{{ $isUpdate ? 'Update Leave (Return earlier)' : ($isExtension ? 'Leave of Absence extension' : 'Leave of Absence application') }}" width="2xl">
     <x-slot:lead>
         Submitting as <strong>{{ $access->email }}</strong>.
+        @php
+            $usesProgramCoordinator = ($parentLoa ?? $loa)->requiresProgramCoordinator();
+            $reviewChain = $usesProgramCoordinator
+                ? 'Program Coordinator, Department Head, SASO, and Campus Director'
+                : 'Department Head, SASO, and Campus Director';
+        @endphp
         @if ($isUpdate)
-            Academic details stay as on your approved leave. Pick an earlier return date (at least one month from your original start date). Your updated leave is reviewed by the Department Head, SASO, and Campus Director.
+            Academic details stay as on your approved leave. Pick an earlier return date (at least one month from your original start date). Your updated leave is reviewed by the {{ $reviewChain }}.
         @elseif ($isExtension)
-            Academic details stay as on the approved leave. Pick a new return date (minimum 1 month extension; up to 12 months total from your original start date across all leaves). The leave extension is reviewed by the Department Head, SASO, and Campus Director.
+            Academic details stay as on the approved leave. Pick a new return date (minimum 1 month extension; up to 12 months total from your original start date across all leaves). The leave extension is reviewed by the {{ $reviewChain }}.
         @else
             @if (!empty($officialPrefill))
                 Your student number and name are filled from the official list. Complete the rest of the form. <strong>Leave may not exceed one year</strong> from the start date.

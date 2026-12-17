@@ -75,6 +75,20 @@
                             <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
                         @enderror
                     </div>
+                    <div class="hidden" data-program-wrap>
+                        <label for="program_id" class="block text-xs font-medium text-maroon-900 mb-1">Education Program (DTE)</label>
+                        <select id="program_id" name="program_id"
+                                class="w-full rounded-xl border border-maroon-900/15 bg-cream-50 px-3 py-2.5 text-sm text-maroon-950 outline-none focus:ring-2 focus:ring-maroon-700 @error('program_id') border-red-400 @enderror">
+                            <option value="">Select Education program…</option>
+                            @foreach ($dtePrograms as $prog)
+                                <option value="{{ $prog->id }}" @selected(old('program_id') == $prog->id)>{{ $prog->code }} — {{ $prog->name }}</option>
+                            @endforeach
+                        </select>
+                        <p class="mt-1 text-[11px] text-maroon-900/50">Program Coordinators only apply to the Department of Teacher Education.</p>
+                        @error('program_id')
+                            <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+                        @enderror
+                    </div>
                 </div>
 
                 <div class="flex items-center justify-between border-t border-maroon-900/8 pt-4">

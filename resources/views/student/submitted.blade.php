@@ -82,12 +82,25 @@
         <div>
             <p class="mb-2 text-sm font-semibold text-maroon-900">What happens next</p>
             <p class="text-sm leading-relaxed text-maroon-800/80">
+                @php $usesCoordinator = $loa->requiresProgramCoordinator(); @endphp
                 @if ($loa->isUpdate())
-                    Your Department Head will review your early return update first, followed by the SASO Officer and Campus Director.
+                    @if ($usesCoordinator)
+                        Your Program Coordinator will review your early return update first, followed by your Department Head, the SASO Officer, and Campus Director.
+                    @else
+                        Your Department Head will review your early return update first, followed by the SASO Officer and Campus Director.
+                    @endif
                 @elseif ($loa->isExtension())
-                    Your Department Head will review your extension first, followed by the SASO Officer and Campus Director.
+                    @if ($usesCoordinator)
+                        Your Program Coordinator will review your extension first, followed by your Department Head, the SASO Officer, and Campus Director.
+                    @else
+                        Your Department Head will review your extension first, followed by the SASO Officer and Campus Director.
+                    @endif
                 @else
-                    Your Department Head will review your application first, followed by the SASO Officer and Campus Director.
+                    @if ($usesCoordinator)
+                        Your Program Coordinator will review your application first, followed by your Department Head, the SASO Officer, and Campus Director.
+                    @else
+                        Your Department Head will review your application first, followed by the SASO Officer and Campus Director.
+                    @endif
                 @endif
                 You will receive an email update at each step. If your request is not approved, you will receive a link to resubmit with any corrections.
             </p>

@@ -45,13 +45,15 @@ class DashboardController extends Controller
         // Count how many submitted LOAs are currently waiting specifically on this user's stage
         $awaitingMyAction = 0;
         if (in_array($user->role, [
+            \App\Enums\UserRole::ProgramCoordinator,
             \App\Enums\UserRole::DepartmentHead,
             \App\Enums\UserRole::SasoOfficer,
             \App\Enums\UserRole::CampusDirector,
         ], true)) {
             $awaitingMyAction = (clone $baseScope)
+                ->with('department')
                 ->where('status', 'submitted')
-                ->get(['id', 'status', 'department_id', 'dept_head_status', 'saso_status', 'campus_director_status'])
+                ->get(['id', 'status', 'department_id', 'program_id', 'program_coordinator_status', 'dept_head_status', 'saso_status', 'campus_director_status'])
                 ->filter(fn (LoaRequest $item) => $item->canBeApprovedBy($user))
                 ->count();
         }

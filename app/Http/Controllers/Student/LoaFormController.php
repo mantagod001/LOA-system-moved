@@ -214,7 +214,8 @@ class LoaFormController extends Controller
             $loa->assignControlNumber();
             $loa->status = 'submitted';
             $loa->submitted_at = now();
-            $loa->dept_head_status = ApprovalStageStatus::Pending;
+            $firstStage = $loa->firstStageKey();
+            $loa->{$firstStage.'_status'} = ApprovalStageStatus::Pending;
             $loa->save();
 
             // Backfill student_id + split names onto the token for duplicate checks

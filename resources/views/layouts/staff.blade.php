@@ -196,7 +196,7 @@
                     <div class="hidden text-right sm:block">
                         <p class="text-sm font-semibold text-maroon-950">{{ $user?->name }}</p>
                         <p class="text-xs text-maroon-900/70">
-                            {{ $roleLabel }}@if ($deptName) · {{ $deptName }}@endif
+                            {{ $roleLabel }}@if ($user?->program?->code) · {{ $user->program->code }}@elseif ($deptName) · {{ $deptName }}@endif
                         </p>
                     </div>
                     <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-maroon-600 text-sm font-bold uppercase tracking-wide text-cream-50 ring-2 ring-white" title="{{ $user?->name }}">

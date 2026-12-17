@@ -24,6 +24,8 @@ use Illuminate\Support\Facades\Mail;
 
 class LoaRequest extends Model
 {
+    public const EDUCATION_DEPARTMENT_CODE = 'DTE';
+
     protected $fillable = [
         'control_number',
         'loa_access_token_id',
@@ -52,6 +54,9 @@ class LoaRequest extends Model
         'is_update',
         'parent_loa_id',
         'submitted_at',
+        'program_coordinator_status',
+        'program_coordinator_at',
+        'program_coordinator_by',
         'dept_head_status',
         'dept_head_at',
         'dept_head_by',
@@ -88,19 +93,21 @@ class LoaRequest extends Model
             'return_date'             => 'date',
             'submitted_at'            => 'datetime',
             'is_extension'            => 'boolean',
-            'is_update'               => 'boolean',
-            'dept_head_at'            => 'datetime',
-            'saso_at'                 => 'datetime',
-            'campus_director_at'      => 'datetime',
-            'rejected_at'             => 'datetime',
-            'discontinued_at'         => 'datetime',
-            'returned_at'             => 'datetime',
-            'did_not_enroll_at'       => 'datetime',
-            'return_reminder_sent_at' => 'datetime',
-            'exceeded_notice_sent_at' => 'datetime',
-            'did_not_enroll_semester' => AcademicSemester::class,
-            'resubmit_token_expires_at' => 'datetime',
-            'dept_head_status'        => ApprovalStageStatus::class,
+            'is_update'                  => 'boolean',
+            'program_coordinator_at'     => 'datetime',
+            'dept_head_at'               => 'datetime',
+            'saso_at'                    => 'datetime',
+            'campus_director_at'         => 'datetime',
+            'rejected_at'                => 'datetime',
+            'discontinued_at'            => 'datetime',
+            'returned_at'                => 'datetime',
+            'did_not_enroll_at'          => 'datetime',
+            'return_reminder_sent_at'    => 'datetime',
+            'exceeded_notice_sent_at'    => 'datetime',
+            'did_not_enroll_semester'    => AcademicSemester::class,
+            'resubmit_token_expires_at'  => 'datetime',
+            'program_coordinator_status' => ApprovalStageStatus::class,
+            'dept_head_status'           => ApprovalStageStatus::class,
             'saso_status'             => ApprovalStageStatus::class,
             'campus_director_status'  => ApprovalStageStatus::class,
             'semester'                => AcademicSemester::class,
@@ -241,6 +248,11 @@ class LoaRequest extends Model
         return (bool) $this->is_update;
     }
 
+    public function programCoordinatorActor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'program_coordinator_by');
+    }
+
     public function deptHeadActor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'dept_head_by');
@@ -307,6 +319,10 @@ class LoaRequest extends Model
 
     public function scopeScopeForUser(Builder $query, User $user): Builder
     {
+        if ($user->role->is(UserRole::ProgramCoordinator)) {
+            return $query->where('program_id', $user->program_id);
+        }
+
         if ($user->role->is(UserRole::DepartmentHead)) {
             return $query->where('department_id', $user->department_id);
         }
@@ -714,19 +730,40 @@ class LoaRequest extends Model
         return max(0.0, round(12.0 - $used, 1));
     }
 
+    public function requiresProgramCoordinator(): bool
+    {
+        if (! $this->department_id) {
+            return false;
+        }
+
+        $dept = ($this->relationLoaded('department') && (int) $this->department?->id === (int) $this->department_id)
+            ? $this->department
+            : Department::query()->find($this->department_id);
+
+        return strtoupper((string) $dept?->code) === self::EDUCATION_DEPARTMENT_CODE;
+    }
+
     /** @return list<string> */
     public function approvalStageOrder(): array
     {
-        return ['dept_head', 'saso', 'campus_director'];
+        return $this->requiresProgramCoordinator()
+            ? ['program_coordinator', 'dept_head', 'saso', 'campus_director']
+            : ['dept_head', 'saso', 'campus_director'];
+    }
+
+    public function firstStageKey(): string
+    {
+        return $this->approvalStageOrder()[0];
     }
 
     public static function stageLabel(string $key): string
     {
         return match ($key) {
-            'dept_head'       => 'Department Head',
-            'saso'            => 'SASO Officer',
-            'campus_director' => 'Campus Director',
-            default           => ucfirst(str_replace('_', ' ', $key)),
+            'program_coordinator' => 'Program Coordinator',
+            'dept_head'           => 'Department Head',
+            'saso'                => 'SASO Officer',
+            'campus_director'     => 'Campus Director',
+            default               => ucfirst(str_replace('_', ' ', $key)),
         };
     }
 
@@ -747,10 +784,11 @@ class LoaRequest extends Model
                 'label'  => self::stageLabel($key),
                 'status' => $this->stageStatus($key),
                 'actor'  => match ($key) {
-                    'dept_head'       => $this->deptHeadActor,
-                    'saso'            => $this->sasoActor,
-                    'campus_director' => $this->campusDirectorActor,
-                    default           => null,
+                    'program_coordinator' => $this->programCoordinatorActor,
+                    'dept_head'           => $this->deptHeadActor,
+                    'saso'                => $this->sasoActor,
+                    'campus_director'     => $this->campusDirectorActor,
+                    default               => null,
                 },
                 'at'     => $this->{$key.'_at'} ?? null,
             ];
@@ -793,13 +831,14 @@ class LoaRequest extends Model
     public function currentStageLabel(): string
     {
         return match ($this->determineCurrentStage()) {
-            'dept_head'       => 'Pending: Dept Head',
-            'saso'            => 'Pending: SASO',
-            'campus_director' => 'Pending: Campus Director',
-            'done'            => 'Fully Approved',
-            'rejected'        => 'Rejected',
-            'discontinued'    => 'Withdrawn / Discontinued',
-            default           => 'Unknown',
+            'program_coordinator' => 'Pending: Program Coordinator',
+            'dept_head'           => 'Pending: Dept Head',
+            'saso'                => 'Pending: SASO',
+            'campus_director'     => 'Pending: Campus Director',
+            'done'                => 'Fully Approved',
+            'rejected'            => 'Rejected',
+            'discontinued'        => 'Withdrawn / Discontinued',
+            default               => 'Unknown',
         };
     }
 
@@ -817,10 +856,11 @@ class LoaRequest extends Model
     public function roleStageKey(User $user): ?string
     {
         return match ($user->role) {
-            UserRole::DepartmentHead  => 'dept_head',
-            UserRole::SasoOfficer     => 'saso',
-            UserRole::CampusDirector  => 'campus_director',
-            default                   => null,
+            UserRole::ProgramCoordinator => 'program_coordinator',
+            UserRole::DepartmentHead     => 'dept_head',
+            UserRole::SasoOfficer        => 'saso',
+            UserRole::CampusDirector     => 'campus_director',
+            default                      => null,
         };
     }
 
@@ -871,8 +911,20 @@ class LoaRequest extends Model
             return false;
         }
 
+        if ($user->role->is(UserRole::ProgramCoordinator)) {
+            if (! $this->requiresProgramCoordinator()
+                || ! $user->program_id
+                || (int) $user->program_id !== (int) $this->program_id) {
+                return false;
+            }
+        } elseif ($user->role->is(UserRole::DepartmentHead)) {
+            if (! $user->department_id || (int) $user->department_id !== (int) $this->department_id) {
+                return false;
+            }
+        }
+
         $stageKey = $this->roleStageKey($user);
-        if ($stageKey === null) {
+        if ($stageKey === null || ! in_array($stageKey, $this->approvalStageOrder(), true)) {
             return false;
         }
 
@@ -898,6 +950,12 @@ class LoaRequest extends Model
 
         if ($user->role->is(UserRole::Administrator) || $user->role->is(UserRole::SasoOfficer) || $user->role->is(UserRole::CampusDirector)) {
             return true;
+        }
+
+        if ($user->role->is(UserRole::ProgramCoordinator)) {
+            return $this->requiresProgramCoordinator()
+                && $user->program_id
+                && (int) $user->program_id === (int) $this->program_id;
         }
 
         if ($user->role->is(UserRole::DepartmentHead)) {
@@ -1018,9 +1076,10 @@ class LoaRequest extends Model
         }
 
         $roleMap = [
-            'dept_head'       => UserRole::DepartmentHead,
-            'saso'            => UserRole::SasoOfficer,
-            'campus_director' => UserRole::CampusDirector,
+            'program_coordinator' => UserRole::ProgramCoordinator,
+            'dept_head'           => UserRole::DepartmentHead,
+            'saso'                => UserRole::SasoOfficer,
+            'campus_director'     => UserRole::CampusDirector,
         ];
 
         $stage = $fresh->determineCurrentStage();
@@ -1034,8 +1093,10 @@ class LoaRequest extends Model
             ->where('role', $targetRole->value)
             ->whereNotNull('invitation_accepted_at');
 
-        // Department Head is dept-scoped — only notify the DH of the student's department
-        if ($targetRole === UserRole::DepartmentHead && $fresh->department_id) {
+        // Program Coordinator is scoped to their specific program; Department Head to their department.
+        if ($targetRole === UserRole::ProgramCoordinator && $fresh->program_id) {
+            $staffQuery->where('program_id', $fresh->program_id);
+        } elseif ($targetRole === UserRole::DepartmentHead && $fresh->department_id) {
             $staffQuery->where('department_id', $fresh->department_id);
         }
 
@@ -1139,6 +1200,9 @@ class LoaRequest extends Model
 
         return match ($user->role) {
             UserRole::SasoOfficer => true,
+            UserRole::ProgramCoordinator => $this->requiresProgramCoordinator()
+                && $user->program_id
+                && (int) $user->program_id === (int) $this->program_id,
             UserRole::DepartmentHead => $user->department_id
                 && (int) $user->department_id === (int) $this->department_id,
             default => false,

@@ -10,7 +10,9 @@
             <p class="text-xs font-semibold uppercase tracking-wider text-maroon-900/50">Active Role</p>
             <p class="mt-0.5 text-lg font-bold text-maroon-900">
                 {{ $stats['activeRole'] }}
-                @if (optional($user->department)->name)
+                @if ($user->role->is(\App\Enums\UserRole::ProgramCoordinator) && optional($user->program)->code)
+                    <span class="font-normal text-maroon-900/50">· {{ $user->program->code }} ({{ optional($user->department)->code }})</span>
+                @elseif (optional($user->department)->name)
                     <span class="font-normal text-maroon-900/50">· {{ $user->department->name }}</span>
                 @endif
             </p>

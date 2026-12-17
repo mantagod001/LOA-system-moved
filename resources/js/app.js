@@ -68,22 +68,38 @@ if (navToggle && navPanel) {
 
 const roleSelect = document.querySelector('[data-role-select]');
 const departmentWrap = document.querySelector('[data-department-wrap]');
+const programWrap = document.querySelector('[data-program-wrap]');
 
-if (roleSelect && departmentWrap) {
-    const syncDepartment = () => {
+if (roleSelect && (departmentWrap || programWrap)) {
+    const syncScopeFields = () => {
         const needsDepartment = roleSelect.value === 'department_head';
-        departmentWrap.classList.toggle('hidden', !needsDepartment);
-        const select = departmentWrap.querySelector('select');
-        if (select) {
-            select.required = needsDepartment;
-            if (!needsDepartment) {
-                select.value = '';
+        const needsProgram = roleSelect.value === 'program_coordinator';
+
+        if (departmentWrap) {
+            departmentWrap.classList.toggle('hidden', !needsDepartment);
+            const select = departmentWrap.querySelector('select');
+            if (select) {
+                select.required = needsDepartment;
+                if (!needsDepartment) {
+                    select.value = '';
+                }
+            }
+        }
+
+        if (programWrap) {
+            programWrap.classList.toggle('hidden', !needsProgram);
+            const progSelect = programWrap.querySelector('select');
+            if (progSelect) {
+                progSelect.required = needsProgram;
+                if (!needsProgram) {
+                    progSelect.value = '';
+                }
             }
         }
     };
 
-    roleSelect.addEventListener('change', syncDepartment);
-    syncDepartment();
+    roleSelect.addEventListener('change', syncScopeFields);
+    syncScopeFields();
 }
 
 document.querySelectorAll('[data-password-toggle]').forEach((button) => {

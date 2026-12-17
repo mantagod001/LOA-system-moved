@@ -7,15 +7,7 @@
 @php
     $nameParts = explode(' ', trim($user->name ?? 'U'));
     $initials  = strtoupper(($nameParts[0][0] ?? 'U') . (end($nameParts)[0] ?? ''));
-    $roleColor = match ($user->role) {
-        \App\Enums\UserRole::Administrator  => 'bg-purple-100 text-purple-800 border-purple-300',
-        \App\Enums\UserRole::DepartmentHead => 'bg-blue-100 text-blue-800 border-blue-300',
-        \App\Enums\UserRole::SasoOfficer    => 'bg-amber-100 text-amber-800 border-amber-300',
-        \App\Enums\UserRole::CampusDirector => 'bg-emerald-100 text-emerald-800 border-emerald-300',
-        \App\Enums\UserRole::Registrar      => 'bg-teal-100 text-teal-800 border-teal-300',
-        \App\Enums\UserRole::Guidance       => 'bg-sky-100 text-sky-800 border-sky-300',
-        default                             => 'bg-gray-100 text-gray-700 border-gray-300',
-    };
+    $roleColor = $user->role->badgeClass();
 @endphp
 
 <div class="grid grid-cols-1 gap-5 lg:grid-cols-3">
@@ -46,8 +38,8 @@
 
                 <dl class="mt-4 space-y-2 border-t border-maroon-900/8 pt-4 text-sm">
                     <div class="flex items-center justify-between">
-                        <dt class="text-xs text-maroon-900/50">Department</dt>
-                        <dd class="text-xs font-medium text-maroon-950">{{ $user->department?->name ?? 'Campus-wide' }}</dd>
+                        <dt class="text-xs text-maroon-900/50">{{ $user->role->needsProgram() ? 'Program Scope' : 'Department' }}</dt>
+                        <dd class="text-xs font-medium text-maroon-950">{{ $user->scopeDescription() }}</dd>
                     </div>
                     <div class="flex items-center justify-between">
                         <dt class="text-xs text-maroon-900/50">Member since</dt>

@@ -36,8 +36,9 @@ class LoaRequestController extends Controller
             $filterStatus = null;
         }
 
-        // Dept Head is always locked to their own dept
-        $isDh = $user->role->is(\App\Enums\UserRole::DepartmentHead);
+        // Dept Head and Program Coordinator are locked to their assigned scope
+        $isDh = $user->role->is(\App\Enums\UserRole::DepartmentHead)
+            || $user->role->is(\App\Enums\UserRole::ProgramCoordinator);
         if ($isDh) {
             $filterDept = null; // scope handled by scopeForUser
         }
@@ -64,7 +65,7 @@ class LoaRequestController extends Controller
         ];
 
         $loas = (clone $baseScope)
-            ->with(['department', 'program', 'parentLoa', 'extensions', 'deptHeadActor', 'sasoActor', 'campusDirectorActor', 'rejectedByActor'])
+            ->with(['department', 'program', 'parentLoa', 'extensions', 'programCoordinatorActor', 'deptHeadActor', 'sasoActor', 'campusDirectorActor', 'rejectedByActor'])
             ->when($filterStatus, fn ($q) => $q->applyStatusFilter($filterStatus), fn ($q) => $q->where('status', '!=', 'draft'))
             ->latest('submitted_at')
             ->paginate(25)
@@ -119,9 +120,11 @@ class LoaRequestController extends Controller
         abort_unless(
             $user->canViewLoaRequest($loaRequest),
             403,
-            $user->role->is(\App\Enums\UserRole::DepartmentHead)
-                ? 'Department Heads can only view LOA requests from their own department (' . ($user->department?->name ?? 'your department') . ').'
-                : 'You do not have permission to view this application.'
+            match (true) {
+                $user->role->is(\App\Enums\UserRole::ProgramCoordinator) => 'Program Coordinators can only view LOA requests from their assigned program (' . ($user->program?->code ?? 'your program') . ').',
+                $user->role->is(\App\Enums\UserRole::DepartmentHead) => 'Department Heads can only view LOA requests from their own department (' . ($user->department?->name ?? 'your department') . ').',
+                default => 'You do not have permission to view this application.',
+            }
         );
 
         $loaRequest->load([
@@ -129,6 +132,7 @@ class LoaRequestController extends Controller
             'program',
             'attachments',
             'parentLoa',
+            'programCoordinatorActor',
             'deptHeadActor',
             'sasoActor',
             'campusDirectorActor',

@@ -29,13 +29,7 @@ class LoaRequestPolicy
 
     public function view(User $user, LoaRequest $loaRequest): bool
     {
-        if (! $user->role->is(UserRole::DepartmentHead)) {
-            return true;
-        }
-
-        return $user->department_id
-            && $loaRequest->department_id
-            && (int) $user->department_id === (int) $loaRequest->department_id;
+        return $user->canViewLoaRequest($loaRequest);
     }
 
     public function create(User $user): bool
@@ -73,15 +67,9 @@ class LoaRequestPolicy
             return Response::deny("This application is currently in '{$loaRequest->status}' status and cannot be approved.");
         }
 
-        $stageKey = $loaRequest->roleStageKey($user);
-        if ($stageKey === null) {
-            return Response::deny('Your account role does not have approval permissions.');
-        }
-
-        if ($user->role->is(UserRole::DepartmentHead)) {
-            if (! $user->department_id || (int) $user->department_id !== (int) $loaRequest->department_id) {
-                return Response::deny('Department Heads can only approve LOA requests from their own department.');
-            }
+        [$denied, $stageKey] = $this->resolveScopedStage($user, $loaRequest, 'approve');
+        if ($denied) {
+            return $denied;
         }
 
         $currentStatus = $loaRequest->stageStatus($stageKey);
@@ -116,15 +104,9 @@ class LoaRequestPolicy
             return Response::deny("This application is currently in '{$loaRequest->status}' status and cannot be rejected.");
         }
 
-        $stageKey = $loaRequest->roleStageKey($user);
-        if ($stageKey === null) {
-            return Response::deny('Your account role does not have rejection permissions.');
-        }
-
-        if ($user->role->is(UserRole::DepartmentHead)) {
-            if (! $user->department_id || (int) $user->department_id !== (int) $loaRequest->department_id) {
-                return Response::deny('Department Heads can only reject LOA requests from their own department.');
-            }
+        [$denied, $stageKey] = $this->resolveScopedStage($user, $loaRequest, 'reject');
+        if ($denied) {
+            return $denied;
         }
 
         $currentStatus = $loaRequest->stageStatus($stageKey);
@@ -143,6 +125,36 @@ class LoaRequestPolicy
         }
 
         return Response::allow();
+    }
+
+    /**
+     * Validate Program Coordinator / Department Head scope and stage membership before approve/reject.
+     *
+     * @return array{0: ?Response, 1: ?string}
+     */
+    private function resolveScopedStage(User $user, LoaRequest $loaRequest, string $action): array
+    {
+        if ($user->role->is(UserRole::ProgramCoordinator)) {
+            if (! $loaRequest->requiresProgramCoordinator()) {
+                return [Response::deny('Program Coordinators only review applications under the Department of Teacher Education.'), null];
+            }
+            if (! $user->program_id || (int) $user->program_id !== (int) $loaRequest->program_id) {
+                return [Response::deny("Program Coordinators can only {$action} LOA requests from their assigned program."), null];
+            }
+        } elseif ($user->role->is(UserRole::DepartmentHead)) {
+            if (! $user->department_id || (int) $user->department_id !== (int) $loaRequest->department_id) {
+                return [Response::deny("Department Heads can only {$action} LOA requests from their own department."), null];
+            }
+        }
+
+        $stageKey = $loaRequest->roleStageKey($user);
+        if ($stageKey === null || ! in_array($stageKey, $loaRequest->approvalStageOrder(), true)) {
+            $noun = $action === 'approve' ? 'approval' : 'rejection';
+
+            return [Response::deny("Your account role does not have {$noun} permissions for this application."), null];
+        }
+
+        return [null, $stageKey];
     }
 
     public function reopen(User $user, LoaRequest $loaRequest): bool
@@ -176,6 +188,14 @@ class LoaRequestPolicy
             return Response::deny('Guidance counselors do not have permission to discontinue LOA applications.');
         }
 
+        if ($user->role === UserRole::ProgramCoordinator) {
+            if (! $loaRequest->requiresProgramCoordinator() || ! $user->program_id || (int) $user->program_id !== (int) $loaRequest->program_id) {
+                return Response::deny('Program Coordinators can only discontinue LOA requests from their assigned program.');
+            }
+
+            return Response::allow();
+        }
+
         if ($user->role === UserRole::DepartmentHead) {
             if (! $user->department_id || (int) $user->department_id !== (int) $loaRequest->department_id) {
                 return Response::deny('Department Heads can only discontinue LOA requests from their own department.');
@@ -188,7 +208,7 @@ class LoaRequestPolicy
             return Response::allow();
         }
 
-        return Response::deny('Only SASO Officers and the student’s Department Head can mark LOA requests as discontinued.');
+        return Response::deny('Only SASO Officers, Department Heads, and Education Program Coordinators can mark LOA requests as discontinued.');
     }
 
     public function markReturned(User $user, LoaRequest $loaRequest): Response|bool

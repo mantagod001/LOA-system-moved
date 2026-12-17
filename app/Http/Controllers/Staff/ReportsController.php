@@ -35,8 +35,8 @@ class ReportsController extends Controller
         $filterSemester = $request->string('semester')->toString() ?: null;
         $filterYear     = $request->integer('year') ?: null;
 
-        // Dept Head can only see their own department — ignore filter override
-        $isDh = $user->role->is(UserRole::DepartmentHead);
+        // Dept Head / Program Coordinator can only see their own scope — ignore filter override
+        $isDh = $user->role->is(UserRole::DepartmentHead) || $user->role->is(UserRole::ProgramCoordinator);
         if ($isDh) {
             $filterDept = $user->department_id;
         }
@@ -281,7 +281,7 @@ class ReportsController extends Controller
         $filterSemester = $request->string('semester')->toString() ?: null;
         $filterYear     = $request->integer('year') ?: null;
 
-        if ($user->role->is(UserRole::DepartmentHead)) {
+        if ($user->role->is(UserRole::DepartmentHead) || $user->role->is(UserRole::ProgramCoordinator)) {
             $filterDept = $user->department_id;
         }
 

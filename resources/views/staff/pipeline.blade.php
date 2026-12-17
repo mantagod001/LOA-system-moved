@@ -9,7 +9,7 @@
             <p class="text-xs font-semibold uppercase tracking-wider text-maroon-600">Sequentially Enforced Order</p>
             <h2 class="mt-1 text-lg font-semibold text-maroon-950">Sequential Approval Pipeline &amp; Authority Clearances</h2>
             <p class="mt-2 text-sm text-maroon-900/70">
-                Approval sequence: <span class="font-semibold">Department Head → SASO Officer → Campus Director</span> for all leave requests and extensions.
+                Approval sequence: <span class="font-semibold">Department Head → SASO Officer → Campus Director</span> (Teacher Education applications start with their <span class="font-semibold">Program Coordinator</span> first).
                 Each stage must be approved before the next office can act. A rejection at any stage terminates the pipeline.
             </p>
         </div>
@@ -118,12 +118,18 @@
                    class="w-full rounded-lg border border-maroon-900/15 bg-cream-50 px-3 py-2 text-sm text-maroon-950 placeholder-maroon-900/30 focus:outline-none focus:ring-2 focus:ring-maroon-700">
         </div>
 
-        {{-- Department --}}
+        {{-- Department / Program --}}
         @if ($isDh)
             <div>
-                <label class="block text-xs font-semibold uppercase tracking-wider text-maroon-900/50 mb-1">Department</label>
+                <label class="block text-xs font-semibold uppercase tracking-wider text-maroon-900/50 mb-1">
+                    {{ auth()->user()->role->is(\App\Enums\UserRole::ProgramCoordinator) ? 'Assigned Program' : 'Department' }}
+                </label>
                 <p class="rounded-lg border border-maroon-900/15 bg-maroon-50 px-3 py-2 text-sm font-semibold text-maroon-900">
-                    {{ auth()->user()->department?->name ?? 'Your Department' }}
+                    @if (auth()->user()->role->is(\App\Enums\UserRole::ProgramCoordinator))
+                        {{ auth()->user()->program?->code ?? 'Your Program' }} — {{ auth()->user()->department?->code ?? 'DTE' }}
+                    @else
+                        {{ auth()->user()->department?->name ?? 'Your Department' }}
+                    @endif
                 </p>
             </div>
         @else
@@ -215,6 +221,7 @@
                         <th scope="col" class="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-maroon-900/70 sm:px-4">App ID</th>
                         <th scope="col" class="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-maroon-900/70 sm:px-4">Student ID</th>
                         <th scope="col" class="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-maroon-900/70 sm:px-4">Student Name</th>
+                        <th scope="col" class="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-maroon-900/70 sm:px-4">Program Coordinator Status</th>
                         <th scope="col" class="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-maroon-900/70 sm:px-4">Dept Head Status</th>
                         <th scope="col" class="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-maroon-900/70 sm:px-4">SASO Status</th>
                         <th scope="col" class="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-maroon-900/70 sm:px-4">Campus Director Status</th>
@@ -299,6 +306,13 @@
                                             </p>
                                         @endif
                                     </div>
+                                @endif
+                            </td>
+                            <td class="whitespace-nowrap px-3 py-3 text-sm sm:px-4">
+                                @if ($loa->requiresProgramCoordinator())
+                                    {!! $statusBadge($loa->program_coordinator_status) !!}
+                                @else
+                                    <span class="inline-flex items-center rounded-full border border-gray-200 bg-gray-50 px-2.5 py-0.5 text-[11px] font-medium text-gray-400">N/A</span>
                                 @endif
                             </td>
                             <td class="whitespace-nowrap px-3 py-3 text-sm sm:px-4">{!! $statusBadge($loa->dept_head_status) !!}</td>

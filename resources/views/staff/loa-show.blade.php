@@ -51,7 +51,9 @@
         <span class="text-sm text-maroon-900/70">
             Viewing as <strong class="text-maroon-950">{{ auth()->user()->name }}</strong>
             · {{ auth()->user()->role->label() }}
-            @if (auth()->user()->department_id)
+            @if (auth()->user()->role->is(\App\Enums\UserRole::ProgramCoordinator) && auth()->user()->program)
+                · {{ auth()->user()->program->code }}
+            @elseif (auth()->user()->department_id)
                 · {{ auth()->user()->department->name ?? '' }}
             @endif
         </span>

@@ -144,7 +144,7 @@
                                 {{ $person->role->label() }}
                             </span>
                             <p class="mt-1 text-xs text-maroon-900/55">
-                                {{ $person->role->needsDepartment() ? ($person->department?->name ?? 'Unassigned department') : 'Campus-wide' }}
+                                {{ $person->scopeDescription() }}
                             </p>
                         </td>
                         {{-- Status column --}}

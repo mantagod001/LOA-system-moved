@@ -1166,6 +1166,12 @@ class ApprovalPipelineTest extends TestCase
         Mail::fake();
         \Illuminate\Support\Facades\Storage::fake('local');
 
+        $dtePc = User::factory()->create([
+            'role' => UserRole::ProgramCoordinator,
+            'department_id' => $this->dte->id,
+            'program_id' => $this->beed->id,
+            'email' => 'beed-coord@evsu.edu.ph',
+        ]);
         $dteDh = User::factory()->create([
             'role' => UserRole::DepartmentHead,
             'department_id' => $this->dte->id,
@@ -1181,7 +1187,7 @@ class ApprovalPipelineTest extends TestCase
             'email' => 'saso-extupd@evsu.edu.ph',
         ]);
 
-        // Approved parent LOA under DTE
+        // Approved parent LOA under DTE (4 stages: Program Coordinator -> DH -> SASO -> CD)
         $parent = $this->createSubmittedLoa($this->dte, $this->beed);
         $start = now()->startOfDay();
         $parent->update([
@@ -1190,12 +1196,13 @@ class ApprovalPipelineTest extends TestCase
             'start_date' => $start->toDateString(),
             'return_date' => $start->copy()->addMonths(4)->toDateString(),
             'status' => 'approved',
+            'program_coordinator_status' => ApprovalStageStatus::Approved,
             'dept_head_status' => ApprovalStageStatus::Approved,
             'saso_status' => ApprovalStageStatus::Approved,
             'campus_director_status' => ApprovalStageStatus::Approved,
         ]);
 
-        // 1. Submit Leave Extension under DTE
+        // 1. Submit Leave Extension under DTE -> notifies BEED Program Coordinator first
         [$extTok, $extPlain] = LoaAccessToken::issueForEmail('parent-dte@evsu.edu.ph', [
             'student_id' => '2022-88888',
             'first_name' => $parent->first_name,
@@ -1218,13 +1225,14 @@ class ApprovalPipelineTest extends TestCase
         $extLoa = LoaRequest::query()->where('is_extension', true)->where('student_id', '2022-88888')->firstOrFail();
         $extUrl = route('staff.loa.show', $extLoa);
 
-        Mail::assertSent(LoaStaffNotificationMail::class, function (LoaStaffNotificationMail $mail) use ($dteDh, $extLoa, $extUrl) {
-            return $mail->hasTo($dteDh->email)
+        Mail::assertSent(LoaStaffNotificationMail::class, function (LoaStaffNotificationMail $mail) use ($dtePc, $extLoa, $extUrl) {
+            return $mail->hasTo($dtePc->email)
                 && $mail->loa->is($extLoa)
                 && $mail->reviewUrl === $extUrl
                 && str_contains($mail->envelope()->subject, 'Leave Extension')
                 && str_contains($mail->render(), $extUrl);
         });
+        Mail::assertNotSent(LoaStaffNotificationMail::class, fn (LoaStaffNotificationMail $mail) => $mail->loa->is($extLoa) && $mail->hasTo($dteDh->email));
         Mail::assertNotSent(LoaStaffNotificationMail::class, fn (LoaStaffNotificationMail $mail) => $mail->loa->is($extLoa) && $mail->hasTo($dcsDh->email));
 
         // 2. Submit Early Return Update (on another approved DTE leave)
@@ -1235,6 +1243,7 @@ class ApprovalPipelineTest extends TestCase
             'start_date' => $start->toDateString(),
             'return_date' => $start->copy()->addMonths(6)->toDateString(),
             'status' => 'approved',
+            'program_coordinator_status' => ApprovalStageStatus::Approved,
             'dept_head_status' => ApprovalStageStatus::Approved,
             'saso_status' => ApprovalStageStatus::Approved,
             'campus_director_status' => ApprovalStageStatus::Approved,
@@ -1262,15 +1271,22 @@ class ApprovalPipelineTest extends TestCase
         $updLoa = LoaRequest::query()->where('is_update', true)->where('student_id', '2022-99999')->firstOrFail();
         $updUrl = route('staff.loa.show', $updLoa);
 
-        Mail::assertSent(LoaStaffNotificationMail::class, function (LoaStaffNotificationMail $mail) use ($dteDh, $updLoa, $updUrl) {
-            return $mail->hasTo($dteDh->email)
+        Mail::assertSent(LoaStaffNotificationMail::class, function (LoaStaffNotificationMail $mail) use ($dtePc, $updLoa, $updUrl) {
+            return $mail->hasTo($dtePc->email)
                 && $mail->loa->is($updLoa)
                 && $mail->reviewUrl === $updUrl
                 && str_contains($mail->envelope()->subject, 'Early Return Update')
                 && str_contains($mail->render(), $updUrl);
         });
 
-        // DTE DH approves Early Return Update -> SASO receives direct link notification
+        // Program Coordinator approves -> DTE DH receives direct link -> DTE DH approves -> SASO receives direct link
+        $this->actingAs($dtePc)->post(route('staff.loa.approve', $updLoa))->assertRedirect();
+        Mail::assertSent(LoaStaffNotificationMail::class, function (LoaStaffNotificationMail $mail) use ($dteDh, $updLoa, $updUrl) {
+            return $mail->hasTo($dteDh->email)
+                && $mail->loa->is($updLoa)
+                && $mail->reviewUrl === $updUrl;
+        });
+
         $this->actingAs($dteDh)->post(route('staff.loa.approve', $updLoa))->assertRedirect();
         Mail::assertSent(LoaStaffNotificationMail::class, function (LoaStaffNotificationMail $mail) use ($saso, $updLoa, $updUrl) {
             return $mail->hasTo($saso->email)

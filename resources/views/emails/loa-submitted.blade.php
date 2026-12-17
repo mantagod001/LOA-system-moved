@@ -118,10 +118,25 @@
                         <td style="padding:24px 32px 0;">
                             <p style="margin:0 0 10px;font-size:14px;font-weight:700;color:#2b070d;">What happens next</p>
                             <p style="margin:0 0 8px;font-size:13px;line-height:1.7;color:#4a0e18;">
-                                @if ($loa->isExtension())
-                                    Your Department Head reviews this extension first, then SASO, then Campus Director.
+                                @php $usesCoordinator = $loa->requiresProgramCoordinator(); @endphp
+                                @if ($loa->isUpdate())
+                                    @if ($usesCoordinator)
+                                        Your Program Coordinator reviews this early return update first, then your Department Head, SASO, then Campus Director.
+                                    @else
+                                        Your Department Head reviews this early return update first, then SASO, then Campus Director.
+                                    @endif
+                                @elseif ($loa->isExtension())
+                                    @if ($usesCoordinator)
+                                        Your Program Coordinator reviews this extension first, then your Department Head, SASO, then Campus Director.
+                                    @else
+                                        Your Department Head reviews this extension first, then SASO, then Campus Director.
+                                    @endif
                                 @else
-                                    Your Department Head reviews first, then SASO, then Campus Director. Your Department Head may contact your parent or guardian at the number you provided.
+                                    @if ($usesCoordinator)
+                                        Your Program Coordinator reviews first, then your Department Head, SASO, then Campus Director. Your Program Coordinator or Department Head may contact your parent or guardian at the number you provided.
+                                    @else
+                                        Your Department Head reviews first, then SASO, then Campus Director. Your Department Head may contact your parent or guardian at the number you provided.
+                                    @endif
                                 @endif
                                 You will receive an email at each step. Keep your control number. The official copy after approval also includes it.
                             </p>
