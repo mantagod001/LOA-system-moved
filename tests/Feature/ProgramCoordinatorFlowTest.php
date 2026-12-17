@@ -443,19 +443,20 @@ class ProgramCoordinatorFlowTest extends TestCase
     public function test_seeded_program_coordinators_exist_for_all_dte_programs_with_default_password(): void
     {
         $expected = [
-            'dte.beed.coord@evsu.edu.ph' => 'BEED',
-            'dte.bsed.math@evsu.edu.ph'  => 'BSED-MATH',
-            'dte.bsed.sci@evsu.edu.ph'   => 'BSED-SCI',
-            'dte.bped@evsu.edu.ph'       => 'BPED',
-            'dte.btvted@evsu.edu.ph'     => 'BTVTED',
+            'dte.beed.coord@evsu.edu.ph' => ['code' => 'BEED', 'name' => 'Glenda M. Barquin, Ph.D.'],
+            'dte.bsed.math@evsu.edu.ph'  => ['code' => 'BSED-MATH', 'name' => 'Hyacinth T. Gallarde, MAEd'],
+            'dte.bsed.sci@evsu.edu.ph'   => ['code' => 'BSED-SCI', 'name' => 'Kristine Lovele E. Navarrete, RMT, MATMRS'],
+            'dte.bped@evsu.edu.ph'       => ['code' => 'BPED', 'name' => 'Guillermo M. Sodomia, Ed.D.'],
+            'dte.btvted@evsu.edu.ph'     => ['code' => 'BTVTED', 'name' => 'Arnie M. Candiente, Ph.D.'],
         ];
 
-        foreach ($expected as $email => $progCode) {
+        foreach ($expected as $email => $spec) {
             $user = User::query()->where('email', $email)->first();
             $this->assertNotNull($user, "Missing seeded coordinator {$email}");
             $this->assertSame(UserRole::ProgramCoordinator, $user->role);
             $this->assertSame($this->dte->id, $user->department_id);
-            $this->assertSame($progCode, $user->program?->code);
+            $this->assertSame($spec['code'], $user->program?->code);
+            $this->assertSame($spec['name'], $user->name);
             $this->assertTrue(\Illuminate\Support\Facades\Hash::check('12345678', $user->password));
             $this->assertTrue($user->isActivated());
         }
