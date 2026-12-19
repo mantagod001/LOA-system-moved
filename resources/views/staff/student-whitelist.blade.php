@@ -40,9 +40,11 @@
             <div class="flex flex-wrap items-center gap-2">
                 <form method="GET" action="{{ route('staff.students.index') }}" class="flex flex-wrap items-center gap-2">
                     <input type="search" name="q" value="{{ $search }}" placeholder="ID, name, or email"
-                           class="rounded-lg border border-maroon-900/15 bg-cream-50 px-3 py-2 text-sm text-maroon-950 outline-none ring-maroon-700 focus:ring-2">
+                           style="width: 11.5rem;"
+                           class="w-44 rounded-lg border border-maroon-900/15 bg-cream-50 px-3 py-2 text-sm text-maroon-950 outline-none ring-maroon-700 focus:ring-2">
                     <select name="program" onchange="this.form.submit()"
-                            class="max-w-[15rem] rounded-lg border border-maroon-900/15 bg-cream-50 px-3 py-2 text-sm text-maroon-950 outline-none ring-maroon-700 focus:ring-2">
+                            style="max-width: 14rem;"
+                            class="w-56 max-w-[14rem] truncate rounded-lg border border-maroon-900/15 bg-cream-50 px-3 py-2 text-sm text-maroon-950 outline-none ring-maroon-700 focus:ring-2">
                         <option value="">All Courses / Programs</option>
                         @foreach ($programs as $prog)
                             <option value="{{ $prog->code }}" @selected($selectedProgram === $prog->code)>
