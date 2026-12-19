@@ -10,7 +10,7 @@ SUBMITTED DETAILS
 -----------------
 Student ID       : {{ $loa->student_id }}
 First name       : {{ $loa->first_name ?: $loa->full_name }}
-Middle name      : {{ $loa->middle_name ?: '—' }}
+Middle name      : {{ \App\Support\PersonName::normalizeMiddle($loa->middle_name) ?: '—' }}
 Last name        : {{ $loa->last_name ?: '—' }}
 Department       : {{ $loa->department?->name ?? '—' }}
 Program          : {{ $loa->program?->name ?? '—' }}

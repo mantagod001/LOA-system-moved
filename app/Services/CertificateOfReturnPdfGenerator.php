@@ -65,9 +65,12 @@ class CertificateOfReturnPdfGenerator
         $colX = 86.8;
         $maxColWidthMm = 85.0;
 
-        // 2. Student Name — 10pt Bold (underline baseline 125.0mm)
+        // 2. Student Name — 10pt Bold (underline baseline 125.0mm; single-letter middle initial to fit cleanly)
         $pdf->SetFont(self::FONT, 'B', 10);
-        $this->placeFitMm($pdf, $colX, 120.7, mb_strtoupper($loa->full_name ?? '', 'UTF-8'), $maxColWidthMm, 10, 8);
+        $studentDisplayName = (filled($loa->first_name) || filled($loa->last_name))
+            ? \App\Support\PersonName::composeWithInitial($loa->first_name, $loa->middle_name, $loa->last_name)
+            : ($loa->full_name ?? '');
+        $this->placeFitMm($pdf, $colX, 120.7, mb_strtoupper($studentDisplayName, 'UTF-8'), $maxColWidthMm, 10, 8);
 
         // 3. Student ID — 9.5pt Regular (underline baseline 134.0mm)
         $pdf->SetFont(self::FONT, '', 9.5);
@@ -101,7 +104,7 @@ class CertificateOfReturnPdfGenerator
             ?? ($loa->returnedByActor && $loa->returnedByActor->role === UserRole::SasoOfficer ? $loa->returnedByActor : null)
             ?? User::query()->where('role', UserRole::SasoOfficer)->first();
 
-        $sasoHeadName = mb_strtoupper($sasoOfficer?->name ?? 'DIONISIO CECELIO', 'UTF-8');
+        $sasoHeadName = mb_strtoupper($sasoOfficer?->displayNameWithInitial() ?? 'DIONISIO CECELIO', 'UTF-8');
 
         // Cover preprinted name placeholder cleanly (centered around 105mm, baseline ~223.7mm)
         $pdf->SetFillColor(255, 255, 255);

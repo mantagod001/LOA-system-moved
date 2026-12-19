@@ -20,6 +20,15 @@ class StudentWhitelist extends Model
         'contact_number',
     ];
 
+    protected static function booted(): void
+    {
+        static::saving(function (self $student): void {
+            $student->first_name  = PersonName::collapse($student->first_name);
+            $student->middle_name = PersonName::normalizeMiddle($student->middle_name) ?? '';
+            $student->last_name   = PersonName::collapse($student->last_name);
+        });
+    }
+
     public function getNameAttribute(): string
     {
         return PersonName::compose($this->first_name, $this->middle_name, $this->last_name);

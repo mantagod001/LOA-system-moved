@@ -124,11 +124,11 @@ class StudentWhitelistController extends Controller
             ]);
         }
 
-        $firstName  = $this->collapseSpaces($validated['first_name']);
-        $middleName = $this->collapseSpaces($validated['middle_name'] ?? '');
-        $lastName   = $this->collapseSpaces($validated['last_name']);
+        $firstName  = \App\Support\PersonName::collapse($validated['first_name']);
+        $middleName = \App\Support\PersonName::normalizeMiddle($validated['middle_name'] ?? null) ?? '';
+        $lastName   = \App\Support\PersonName::collapse($validated['last_name']);
         $gender     = ucfirst(strtolower(trim($validated['gender'])));
-        $program    = $this->collapseSpaces($validated['program']);
+        $program    = \App\Support\PersonName::collapse($validated['program']);
         $email      = trim($validated['email'] ?? '') ?: null;
 
         $duplicateIdQuery = StudentWhitelist::query()->where('student_id', $normalizedId);
@@ -151,10 +151,14 @@ class StudentWhitelistController extends Controller
         );
 
         if ($duplicatePerson) {
+            $formattedName = \App\Support\PersonName::formatLastFirst(
+                $duplicatePerson->first_name,
+                $duplicatePerson->middle_name,
+                $duplicatePerson->last_name,
+            );
+
             throw \Illuminate\Validation\ValidationException::withMessages([
-                'student_id' => "Duplicate student record: {$duplicatePerson->last_name}, {$duplicatePerson->first_name}"
-                    .($duplicatePerson->middle_name ? " {$duplicatePerson->middle_name}" : '')
-                    ." ({$duplicatePerson->program}) already exists under Student ID {$duplicatePerson->student_id}.",
+                'student_id' => "Duplicate student record: {$formattedName} ({$duplicatePerson->program}) already exists under Student ID {$duplicatePerson->student_id}.",
             ]);
         }
 
@@ -176,10 +180,10 @@ class StudentWhitelistController extends Controller
         string $program,
         ?int $ignoreId = null,
     ): ?StudentWhitelist {
-        $norm = fn (?string $val) => mb_strtolower($this->collapseSpaces((string) $val), 'UTF-8');
+        $norm = fn (?string $val) => mb_strtolower(\App\Support\PersonName::collapse($val), 'UTF-8');
 
         $targetFirst  = $norm($firstName);
-        $targetMiddle = $norm($middleName);
+        $targetMiddle = $norm(\App\Support\PersonName::normalizeMiddle($middleName));
         $targetLast   = $norm($lastName);
         $targetProg   = $norm($program);
 
@@ -195,18 +199,13 @@ class StudentWhitelistController extends Controller
                 continue;
             }
 
-            $candMiddle = $norm($candidate->middle_name);
+            $candMiddle = $norm(\App\Support\PersonName::normalizeMiddle($candidate->middle_name));
             if ($targetMiddle === '' || $candMiddle === '' || $targetMiddle === $candMiddle) {
                 return $candidate;
             }
         }
 
         return null;
-    }
-
-    private function collapseSpaces(string $value): string
-    {
-        return trim(preg_replace('/\s+/', ' ', $value) ?? '');
     }
 
     public function preview(Request $request, StudentWhitelistService $service): RedirectResponse

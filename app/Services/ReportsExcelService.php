@@ -139,8 +139,10 @@ class ReportsExcelService
                 $loa->student_id ?? '',
                 $loa->last_name ?? '',
                 $loa->first_name ?? '',
-                $loa->middle_name ?? '',
-                $loa->full_name ?? '',
+                \App\Support\PersonName::normalizeMiddle($loa->middle_name) ?? '',
+                (filled($loa->first_name) || filled($loa->last_name))
+                    ? \App\Support\PersonName::compose($loa->first_name, $loa->middle_name, $loa->last_name)
+                    : ($loa->full_name ?? ''),
                 $loa->email ?? '',
                 $loa->program?->name ?? '—',
                 $loa->department?->name ?? '—',

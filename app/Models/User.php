@@ -51,10 +51,32 @@ class User extends Authenticatable
     protected static function booted(): void
     {
         static::saving(function (self $user) {
+            $user->middle_name = PersonName::normalizeMiddle($user->middle_name);
+
             if (filled($user->first_name) || filled($user->last_name)) {
-                $user->name = PersonName::compose($user->first_name, $user->middle_name, $user->last_name);
+                $user->first_name = PersonName::collapse($user->first_name);
+                $user->last_name  = PersonName::collapse($user->last_name);
+                $user->name       = PersonName::compose($user->first_name, $user->middle_name, $user->last_name);
             }
         });
+    }
+
+    public function displayName(): string
+    {
+        if (filled($this->first_name) || filled($this->last_name)) {
+            return PersonName::compose($this->first_name, $this->middle_name, $this->last_name);
+        }
+
+        return (string) $this->name;
+    }
+
+    public function displayNameWithInitial(): string
+    {
+        if (filled($this->first_name) || filled($this->last_name)) {
+            return PersonName::composeWithInitial($this->first_name, $this->middle_name, $this->last_name);
+        }
+
+        return (string) $this->name;
     }
 
     public function department(): BelongsTo

@@ -83,9 +83,10 @@ class LoaAccessToken extends Model
     {
         $plainToken = Str::random(40);
         $plainOtp   = (string) random_int(100000, 999999); // 6-digit OTP
+        $middleName = \App\Support\PersonName::normalizeMiddle($identity['middle_name'] ?? null);
         $fullName = \App\Support\PersonName::compose(
             $identity['first_name'] ?? '',
-            $identity['middle_name'] ?? null,
+            $middleName,
             $identity['last_name'] ?? '',
         );
 
@@ -93,7 +94,7 @@ class LoaAccessToken extends Model
             'student_id'    => $identity['student_id'] ?? '',
             'full_name'     => $fullName,
             'first_name'    => $identity['first_name'] ?? '',
-            'middle_name'   => $identity['middle_name'] ?? null,
+            'middle_name'   => $middleName,
             'last_name'     => $identity['last_name'] ?? '',
             'email'         => $email,
             'token_hash'    => self::hashPlainToken($plainToken),

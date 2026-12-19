@@ -85,7 +85,7 @@
                         <tr class="border-t border-maroon-900/10 hover:bg-cream-50/80">
                             <td class="px-5 py-3 font-mono font-medium text-maroon-950">{{ $student->student_id }}</td>
                             <td class="px-5 py-3 text-maroon-950 font-medium">
-                                {{ $student->last_name }}, {{ $student->first_name }} {{ $student->middle_name }}
+                                {{ \App\Support\PersonName::formatLastFirst($student->first_name, $student->middle_name, $student->last_name) }}
                             </td>
                             <td class="px-5 py-3 text-maroon-900/70">{{ $student->gender ?: '—' }}</td>
                             <td class="px-5 py-3 text-maroon-900/80 font-medium">{{ $student->program ?: '—' }}</td>
@@ -187,7 +187,7 @@
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-semibold uppercase text-maroon-900/70">Middle Name <span class="text-xs font-normal text-maroon-900/40">(optional)</span></label>
-                        <input type="text" id="modal-middle-name" name="middle_name" placeholder="e.g. Reyes"
+                        <input type="text" id="modal-middle-name" name="middle_name" placeholder="e.g. Reyes or R."
                                value="{{ $modalErrors ? old('middle_name', '') : '' }}"
                                class="mt-1 w-full rounded-lg border border-maroon-900/15 bg-cream-50 px-3 py-2 text-sm text-maroon-950 outline-none focus:ring-2 focus:ring-maroon-700 @error('middle_name') border-red-400 bg-red-50 @enderror">
                         @error('middle_name') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror

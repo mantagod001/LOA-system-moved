@@ -47,7 +47,7 @@
                                 </tr>
                                 <tr>
                                     <td style="padding:5px 0;font-size:13px;color:#8a1c30;vertical-align:top;">Middle name</td>
-                                    <td style="padding:5px 0;font-size:13px;color:#2b070d;font-weight:600;">{{ $loa->middle_name ?: '—' }}</td>
+                                    <td style="padding:5px 0;font-size:13px;color:#2b070d;font-weight:600;">{{ \App\Support\PersonName::normalizeMiddle($loa->middle_name) ?: '—' }}</td>
                                 </tr>
                                 <tr>
                                     <td style="padding:5px 0;font-size:13px;color:#8a1c30;vertical-align:top;">Last name</td>

@@ -25,20 +25,21 @@
             <div class="grid gap-4 sm:grid-cols-3">
                 <div>
                     <label for="first_name" class="block text-sm font-medium text-maroon-900">First name</label>
-                    <input id="first_name" name="first_name" type="text" required
+                    <input id="first_name" name="first_name" type="text" required placeholder="e.g. Juan"
                            value="{{ old('first_name', $user->first_name) }}"
                            class="mt-1 w-full rounded-xl border border-maroon-900/15 bg-cream-50 px-3 py-3 text-base outline-none ring-maroon-700 focus:ring-2">
                     @error('first_name') <p class="mt-1 text-sm text-maroon-600">{{ $message }}</p> @enderror
                 </div>
                 <div>
-                    <label for="middle_name" class="block text-sm font-medium text-maroon-900">Middle name</label>
-                    <input id="middle_name" name="middle_name" type="text"
+                    <label for="middle_name" class="block text-sm font-medium text-maroon-900">Middle name <span class="font-normal text-maroon-800/50">(optional)</span></label>
+                    <input id="middle_name" name="middle_name" type="text" placeholder="e.g. Reyes or R."
                            value="{{ old('middle_name', $user->middle_name) }}"
-                           class="mt-1 w-full rounded-xl border border-maroon-900/15 bg-cream-50 px-3 py-3 text-base outline-none ring-maroon-700 focus:ring-2">
+                           class="mt-1 w-full rounded-xl border border-maroon-900/15 bg-cream-50 px-3 py-3 text-base outline-none ring-maroon-700 focus:ring-2 @error('middle_name') border-red-400 bg-red-50 @enderror">
+                    @error('middle_name') <p class="mt-1 text-sm text-maroon-600">{{ $message }}</p> @enderror
                 </div>
                 <div>
                     <label for="last_name" class="block text-sm font-medium text-maroon-900">Last name</label>
-                    <input id="last_name" name="last_name" type="text" required
+                    <input id="last_name" name="last_name" type="text" required placeholder="e.g. Dela Cruz"
                            value="{{ old('last_name', $user->last_name) }}"
                            class="mt-1 w-full rounded-xl border border-maroon-900/15 bg-cream-50 px-3 py-3 text-base outline-none ring-maroon-700 focus:ring-2">
                     @error('last_name') <p class="mt-1 text-sm text-maroon-600">{{ $message }}</p> @enderror

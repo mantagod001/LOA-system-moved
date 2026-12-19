@@ -117,12 +117,19 @@ class LoaRequest extends Model
     protected static function booted(): void
     {
         static::saving(function (self $loa) {
+            $loa->middle_name        = PersonName::normalizeMiddle($loa->middle_name);
+            $loa->parent_middle_name = PersonName::normalizeMiddle($loa->parent_middle_name);
+
             if (filled($loa->first_name) || filled($loa->last_name)) {
-                $loa->full_name = self::composeName($loa->first_name, $loa->middle_name, $loa->last_name);
+                $loa->first_name = PersonName::collapse($loa->first_name);
+                $loa->last_name  = PersonName::collapse($loa->last_name);
+                $loa->full_name  = self::composeName($loa->first_name, $loa->middle_name, $loa->last_name);
             }
 
             if (filled($loa->parent_first_name) || filled($loa->parent_last_name)) {
-                $loa->parent_full_name = self::composeName(
+                $loa->parent_first_name = PersonName::collapse($loa->parent_first_name);
+                $loa->parent_last_name  = PersonName::collapse($loa->parent_last_name);
+                $loa->parent_full_name  = self::composeName(
                     $loa->parent_first_name,
                     $loa->parent_middle_name,
                     $loa->parent_last_name,
@@ -1452,7 +1459,7 @@ class LoaRequest extends Model
                 'start_date'        => $fields['start_date'],
                 'return_date'       => $fields['return_date'],
                 'parent_first_name'   => $fields['parent_first_name'] ?? $this->parent_first_name,
-                'parent_middle_name'  => $fields['parent_middle_name'] ?? $this->parent_middle_name,
+                'parent_middle_name'  => array_key_exists('parent_middle_name', $fields) ? $fields['parent_middle_name'] : $this->parent_middle_name,
                 'parent_last_name'    => $fields['parent_last_name'] ?? $this->parent_last_name,
                 'parent_full_name'    => $fields['parent_full_name'] ?? $this->parent_full_name,
                 'parent_relationship' => $fields['parent_relationship'],

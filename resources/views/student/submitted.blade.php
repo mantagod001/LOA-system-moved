@@ -43,7 +43,7 @@
                 </div>
                 <div class="flex gap-2">
                     <dt class="w-36 shrink-0 font-medium text-maroon-900">Middle name</dt>
-                    <dd>{{ $loa->middle_name ?: '—' }}</dd>
+                    <dd>{{ \App\Support\PersonName::normalizeMiddle($loa->middle_name) ?: '—' }}</dd>
                 </div>
                 <div class="flex gap-2">
                     <dt class="w-36 shrink-0 font-medium text-maroon-900">Last name</dt>

@@ -49,9 +49,9 @@
                             <td class="px-5 py-3 font-mono font-medium text-maroon-950">{{ $row['student_id'] ?: '—' }}</td>
                             <td class="px-5 py-3 font-medium text-maroon-950">
                                 @if (filled($row['last_name']))
-                                    {{ $row['last_name'] }}, {{ $row['first_name'] }} {{ $row['middle_name'] }}
+                                    {{ \App\Support\PersonName::formatLastFirst($row['first_name'], $row['middle_name'], $row['last_name']) }}
                                 @else
-                                    {{ trim($row['first_name'].' '.$row['middle_name'].' '.$row['last_name']) ?: '—' }}
+                                    {{ \App\Support\PersonName::compose($row['first_name'], $row['middle_name'], $row['last_name']) ?: '—' }}
                                 @endif
                             </td>
                             <td class="px-5 py-3 text-maroon-900/70">{{ $row['gender'] ?: '—' }}</td>

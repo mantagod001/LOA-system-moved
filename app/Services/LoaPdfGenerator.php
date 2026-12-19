@@ -105,9 +105,12 @@ class LoaPdfGenerator
         $pdf->SetFont(self::FONT, 'I', 10);
         $this->place($pdf, 1.35, 5.94, '(Sgd.)');
 
-        // Student name — 11pt bold
+        // Student name — 11pt bold (single-letter middle initial on printed LOA form to prevent overlap)
         $pdf->SetFont(self::FONT, 'B', 11);
-        $this->place($pdf, 0.87, 6.12, $loa->full_name ?? '');
+        $studentDisplayName = (filled($loa->first_name) || filled($loa->last_name))
+            ? \App\Support\PersonName::composeWithInitial($loa->first_name, $loa->middle_name, $loa->last_name)
+            : ($loa->full_name ?? '');
+        $this->place($pdf, 0.87, 6.12, $studentDisplayName);
 
         // Program and year level — 11pt regular
         $pdf->SetFont(self::FONT, '', 11);
@@ -133,7 +136,7 @@ class LoaPdfGenerator
             $pdf->SetFont(self::FONT, 'I', 10);
             $this->place($pdf, 3.65, 7.07, '(Sgd.)');
             $pdf->SetFont(self::FONT, 'B', 11);
-            $this->place($pdf, 3.13, 7.25, $loa->deptHeadActor->name);
+            $this->place($pdf, 3.13, 7.25, $loa->deptHeadActor->displayNameWithInitial());
         }
 
         // SASO Officer signature & name
@@ -141,7 +144,7 @@ class LoaPdfGenerator
             $pdf->SetFont(self::FONT, 'I', 10);
             $this->place($pdf, 3.65, 7.94, '(Sgd.)');
             $pdf->SetFont(self::FONT, 'B', 11);
-            $this->place($pdf, 3.13, 8.12, $loa->sasoActor->name);
+            $this->place($pdf, 3.13, 8.12, $loa->sasoActor->displayNameWithInitial());
         }
 
         // Campus Director signature & name
@@ -149,7 +152,7 @@ class LoaPdfGenerator
             $pdf->SetFont(self::FONT, 'I', 10);
             $this->place($pdf, 3.65, 9.19, '(Sgd.)');
             $pdf->SetFont(self::FONT, 'B', 11);
-            $this->place($pdf, 3.13, 9.37, $loa->campusDirectorActor->name);
+            $this->place($pdf, 3.13, 9.37, $loa->campusDirectorActor->displayNameWithInitial());
         }
 
         // Return raw PDF binary

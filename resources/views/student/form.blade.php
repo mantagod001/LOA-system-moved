@@ -85,7 +85,7 @@
             <div class="grid gap-4 sm:grid-cols-3">
                 <div>
                     <label for="first_name" class="block text-sm font-medium text-maroon-900">First name</label>
-                    <input id="first_name" name="first_name" required value="{{ old('first_name', $loa->first_name) }}"
+                    <input id="first_name" name="first_name" required value="{{ old('first_name', $loa->first_name) }}" placeholder="e.g. Juan"
                         data-official-name
                         @if (!empty($officialPrefill)) readonly @endif
                         class="mt-1 w-full rounded-xl border border-maroon-900/15 px-3 py-3 text-base outline-none ring-maroon-700 focus:ring-2 @if (!empty($officialPrefill)) bg-maroon-50 @else bg-cream-50 @endif @error('first_name') border-red-400 bg-red-50 @enderror">
@@ -93,7 +93,7 @@
                 </div>
                 <div>
                     <label for="middle_name" class="block text-sm font-medium text-maroon-900">Middle name <span class="font-normal text-maroon-800/50">(optional)</span></label>
-                    <input id="middle_name" name="middle_name" value="{{ old('middle_name', $loa->middle_name) }}"
+                    <input id="middle_name" name="middle_name" value="{{ old('middle_name', $loa->middle_name) }}" placeholder="e.g. Reyes or R."
                         data-official-name
                         @if (!empty($officialPrefill)) readonly @endif
                         class="mt-1 w-full rounded-xl border border-maroon-900/15 px-3 py-3 text-base outline-none ring-maroon-700 focus:ring-2 @if (!empty($officialPrefill)) bg-maroon-50 @else bg-cream-50 @endif @error('middle_name') border-red-400 bg-red-50 @enderror">
@@ -101,7 +101,7 @@
                 </div>
                 <div>
                     <label for="last_name" class="block text-sm font-medium text-maroon-900">Last name</label>
-                    <input id="last_name" name="last_name" required value="{{ old('last_name', $loa->last_name) }}"
+                    <input id="last_name" name="last_name" required value="{{ old('last_name', $loa->last_name) }}" placeholder="e.g. Dela Cruz"
                         data-official-name
                         @if (!empty($officialPrefill)) readonly @endif
                         class="mt-1 w-full rounded-xl border border-maroon-900/15 px-3 py-3 text-base outline-none ring-maroon-700 focus:ring-2 @if (!empty($officialPrefill)) bg-maroon-50 @else bg-cream-50 @endif @error('last_name') border-red-400 bg-red-50 @enderror">
@@ -249,19 +249,19 @@
         <div class="grid gap-4 sm:grid-cols-3">
             <div>
                 <label for="parent_first_name" class="block text-sm font-medium text-maroon-900">Parent / guardian first name</label>
-                <input id="parent_first_name" name="parent_first_name" required value="{{ old('parent_first_name', $loa->parent_first_name) }}"
+                <input id="parent_first_name" name="parent_first_name" required value="{{ old('parent_first_name', $loa->parent_first_name) }}" placeholder="e.g. Maria"
                     class="mt-1 w-full rounded-xl border border-maroon-900/15 bg-cream-50 px-3 py-3 text-base outline-none ring-maroon-700 focus:ring-2 @error('parent_first_name') border-red-400 bg-red-50 @enderror">
                 @error('parent_first_name') <p class="mt-1 text-sm text-maroon-600">{{ $message }}</p> @enderror
             </div>
             <div>
                 <label for="parent_middle_name" class="block text-sm font-medium text-maroon-900">Middle name <span class="font-normal text-maroon-800/50">(optional)</span></label>
-                <input id="parent_middle_name" name="parent_middle_name" value="{{ old('parent_middle_name', $loa->parent_middle_name) }}"
+                <input id="parent_middle_name" name="parent_middle_name" value="{{ old('parent_middle_name', $loa->parent_middle_name) }}" placeholder="e.g. Santos or S."
                     class="mt-1 w-full rounded-xl border border-maroon-900/15 bg-cream-50 px-3 py-3 text-base outline-none ring-maroon-700 focus:ring-2 @error('parent_middle_name') border-red-400 bg-red-50 @enderror">
                 @error('parent_middle_name') <p class="mt-1 text-sm text-maroon-600">{{ $message }}</p> @enderror
             </div>
             <div>
                 <label for="parent_last_name" class="block text-sm font-medium text-maroon-900">Last name</label>
-                <input id="parent_last_name" name="parent_last_name" required value="{{ old('parent_last_name', $loa->parent_last_name) }}"
+                <input id="parent_last_name" name="parent_last_name" required value="{{ old('parent_last_name', $loa->parent_last_name) }}" placeholder="e.g. Dela Cruz"
                     class="mt-1 w-full rounded-xl border border-maroon-900/15 bg-cream-50 px-3 py-3 text-base outline-none ring-maroon-700 focus:ring-2 @error('parent_last_name') border-red-400 bg-red-50 @enderror">
                 @error('parent_last_name') <p class="mt-1 text-sm text-maroon-600">{{ $message }}</p> @enderror
             </div>

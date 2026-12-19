@@ -160,7 +160,7 @@
                     </div>
                     <div>
                         <p class="text-xs text-maroon-900/50">Middle name</p>
-                        <p class="mt-0.5 text-maroon-950">{{ $loa->middle_name ?: '—' }}</p>
+                        <p class="mt-0.5 text-maroon-950">{{ \App\Support\PersonName::normalizeMiddle($loa->middle_name) ?: '—' }}</p>
                     </div>
                     <div>
                         <p class="text-xs text-maroon-900/50">Last name</p>

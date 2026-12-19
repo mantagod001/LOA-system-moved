@@ -20,7 +20,7 @@
                 <div class="flex-1">
                     <p class="text-xs font-semibold uppercase tracking-wider text-emerald-800">Verified Student Record</p>
                     <p class="mt-1 text-base font-bold text-maroon-900">
-                        {{ $student['first_name'] }} {{ $student['middle_name'] ? $student['middle_name'] . ' ' : '' }}{{ $student['last_name'] }}
+                        {{ \App\Support\PersonName::compose($student['first_name'], $student['middle_name'] ?? null, $student['last_name']) }}
                     </p>
                     <div class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-maroon-800/80">
                         <span><strong>Student ID:</strong> {{ $student['student_id'] }}</span>
