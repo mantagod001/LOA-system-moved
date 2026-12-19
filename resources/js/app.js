@@ -243,7 +243,7 @@ if (studentIdInput) {
                 const middle = document.getElementById('middle_name');
                 const last = document.getElementById('last_name');
                 if (first) first.value = data.first_name || '';
-                if (middle) middle.value = data.middle_name || '';
+                if (middle && !middle.value.trim()) middle.value = data.middle_name || '';
                 if (last) last.value = data.last_name || '';
                 setNamesLocked(true);
                 if (statusEl) statusEl.textContent = 'Name filled from the official student list.';

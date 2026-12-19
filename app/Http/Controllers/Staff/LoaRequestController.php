@@ -122,7 +122,10 @@ class LoaRequestController extends Controller
             403,
             match (true) {
                 $user->role->is(\App\Enums\UserRole::ProgramCoordinator) => 'Program Coordinators can only view LOA requests from their assigned program (' . ($user->program?->code ?? 'your program') . ').',
-                $user->role->is(\App\Enums\UserRole::DepartmentHead) => 'Department Heads can only view LOA requests from their own department (' . ($user->department?->name ?? 'your department') . ').',
+                $user->role->is(\App\Enums\UserRole::DepartmentHead) && (int) $loaRequest->department_id !== (int) $user->department_id => 'Department Heads can only view LOA requests from their own department (' . ($user->department?->name ?? 'your department') . ').',
+                $user->role->is(\App\Enums\UserRole::DepartmentHead) => 'This application is still at the Program Coordinator stage and is not yet visible to the Department Head.',
+                $user->role->is(\App\Enums\UserRole::SasoOfficer) => 'This application has not reached SASO yet. Prior stage approvals must be completed first.',
+                $user->role->is(\App\Enums\UserRole::CampusDirector) => 'This application has not reached the Campus Director yet. Prior stage approvals must be completed first.',
                 default => 'You do not have permission to view this application.',
             }
         );

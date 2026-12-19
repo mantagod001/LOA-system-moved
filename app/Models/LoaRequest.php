@@ -327,11 +327,45 @@ class LoaRequest extends Model
     public function scopeScopeForUser(Builder $query, User $user): Builder
     {
         if ($user->role->is(UserRole::ProgramCoordinator)) {
-            return $query->where('program_id', $user->program_id);
+            if ($user->program_id === null) {
+                return $query->whereRaw('1 = 0');
+            }
+
+            return $query
+                ->where('program_id', $user->program_id)
+                ->whereHas('department', fn (Builder $d) => $d->whereRaw('UPPER(code) = ?', [self::EDUCATION_DEPARTMENT_CODE]));
         }
 
         if ($user->role->is(UserRole::DepartmentHead)) {
-            return $query->where('department_id', $user->department_id);
+            if ($user->department_id === null) {
+                return $query->whereRaw('1 = 0');
+            }
+
+            return $query
+                ->where('department_id', $user->department_id)
+                ->where(function (Builder $q) {
+                    $q->whereDoesntHave('department', fn (Builder $d) => $d->whereRaw('UPPER(code) = ?', [self::EDUCATION_DEPARTMENT_CODE]))
+                        ->orWhere('program_coordinator_status', ApprovalStageStatus::Approved->value)
+                        ->orWhereNotNull('dept_head_status')
+                        ->orWhere('status', 'approved');
+                });
+        }
+
+        if ($user->role->is(UserRole::SasoOfficer)) {
+            return $query->where(function (Builder $q) {
+                $q->where('dept_head_status', ApprovalStageStatus::Approved->value)
+                    ->orWhereNotNull('saso_status')
+                    ->orWhereNotNull('encoded_by')
+                    ->orWhere('status', 'approved');
+            });
+        }
+
+        if ($user->role->is(UserRole::CampusDirector)) {
+            return $query->where(function (Builder $q) {
+                $q->where('saso_status', ApprovalStageStatus::Approved->value)
+                    ->orWhereNotNull('campus_director_status')
+                    ->orWhere('status', 'approved');
+            });
         }
 
         return $query;
@@ -955,6 +989,10 @@ class LoaRequest extends Model
             return false;
         }
 
+        if (! $user->canViewLoaRequest($this)) {
+            return false;
+        }
+
         if ($user->role->is(UserRole::Administrator) || $user->role->is(UserRole::SasoOfficer) || $user->role->is(UserRole::CampusDirector)) {
             return true;
         }
@@ -1202,6 +1240,10 @@ class LoaRequest extends Model
     public function canBeDiscontinuedBy(User $user): bool
     {
         if (! in_array($this->status, ['submitted', 'approved'], true) || $this->returned_at !== null) {
+            return false;
+        }
+
+        if (! $user->canViewLoaRequest($this)) {
             return false;
         }
 

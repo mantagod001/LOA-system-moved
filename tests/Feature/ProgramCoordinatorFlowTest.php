@@ -177,6 +177,31 @@ class ProgramCoordinatorFlowTest extends TestCase
         $this->actingAs($beedCoordinator)->post(route('staff.loa.approve', $mathLoa))->assertForbidden();
         $this->actingAs($beedCoordinator)->post(route('staff.loa.reject', $mathLoa), ['reason' => 'No access.'])->assertForbidden();
         $this->actingAs($beedCoordinator)->post(route('staff.loa.discontinue', $mathLoa), ['reason' => 'No access.'])->assertForbidden();
+
+        // Seeded BSED-SCI coordinator cannot see BSED-MATH LOA anywhere, and BSED-MATH coordinator sees only BSED-MATH
+        $bsedSci = Program::query()->where('code', 'BSED-SCI')->firstOrFail();
+        $sciLoa = $this->createEducationLoa($bsedSci, '2024-4004', 'sci@evsu.edu.ph');
+        $sciCoordinator = User::query()->where('email', 'dte.bsed.sci@evsu.edu.ph')->firstOrFail();
+        $mathCoordinator = User::query()->where('email', 'dte.bsed.math@evsu.edu.ph')->firstOrFail();
+
+        foreach (['staff.dashboard', 'staff.pipeline', 'staff.reports'] as $routeName) {
+            $this->actingAs($sciCoordinator)
+                ->get(route($routeName))
+                ->assertOk()
+                ->assertSeeText($sciLoa->control_number)
+                ->assertDontSeeText($mathLoa->control_number)
+                ->assertDontSeeText($beedLoa->control_number);
+
+            $this->actingAs($mathCoordinator)
+                ->get(route($routeName))
+                ->assertOk()
+                ->assertSeeText($mathLoa->control_number)
+                ->assertDontSeeText($sciLoa->control_number)
+                ->assertDontSeeText($beedLoa->control_number);
+        }
+
+        $this->actingAs($sciCoordinator)->get(route('staff.loa.show', $mathLoa))->assertForbidden();
+        $this->actingAs($mathCoordinator)->get(route('staff.loa.show', $sciLoa))->assertForbidden();
     }
 
     public function test_education_student_four_stage_request_extend_update_and_resubmit_flow(): void
@@ -390,14 +415,80 @@ class ProgramCoordinatorFlowTest extends TestCase
         $this->actingAs($beedPc)->post(route('staff.loa.discontinue', $ext), ['reason' => 'Withdrawn by student.'])->assertRedirect();
         $this->assertSame('discontinued', $ext->fresh()->status);
 
-        // Non-DTE LOA remains 3 stages and pipeline shows N/A for Program Coordinator
+        // Non-DTE LOA remains 3 stages and pipeline shows N/A for Program Coordinator once at SASO
         $dcsLoa = $this->createNonDteLoa('2024-6001', 'dcs@evsu.edu.ph');
+        $dcsDh = User::factory()->create([
+            'role'          => UserRole::DepartmentHead,
+            'department_id' => $this->dcs->id,
+        ]);
+        $dcsLoa->markApprovedBy($dcsDh);
+
         $this->assertSame(['dept_head', 'saso', 'campus_director'], $dcsLoa->approvalStageOrder());
         $this->actingAs($saso)
             ->get(route('staff.pipeline'))
             ->assertOk()
             ->assertSeeText('Program Coordinator Status')
             ->assertSeeText('N/A');
+    }
+
+    public function test_sequential_stage_visibility_hides_unreached_pending_and_upstream_rejections(): void
+    {
+        Mail::fake();
+
+        $beedPc = User::factory()->create([
+            'role'          => UserRole::ProgramCoordinator,
+            'department_id' => $this->dte->id,
+            'program_id'    => $this->beed->id,
+        ]);
+        $dteDh = User::factory()->create([
+            'role'          => UserRole::DepartmentHead,
+            'department_id' => $this->dte->id,
+        ]);
+        $saso = User::factory()->create(['role' => UserRole::SasoOfficer]);
+        $cd   = User::factory()->create(['role' => UserRole::CampusDirector]);
+
+        $loa = $this->createEducationLoa($this->beed, '2024-8811', 'seq.beed@evsu.edu.ph');
+
+        // Stage 1 (Pending at Program Coordinator): only BEED PC sees it; DTE DH, SASO, CD do not
+        $this->actingAs($beedPc)->get(route('staff.pipeline'))->assertOk()->assertSeeText($loa->control_number);
+        foreach ([$dteDh, $saso, $cd] as $downstream) {
+            $this->actingAs($downstream)->get(route('staff.pipeline'))->assertOk()->assertDontSeeText($loa->control_number);
+            $this->actingAs($downstream)->get(route('staff.loa.show', $loa))->assertForbidden();
+        }
+
+        // Rejected at Stage 1 by PC: downstream stages still do not see the rejected application
+        $this->actingAs($beedPc)->post(route('staff.loa.reject', $loa), ['reason' => 'Fix form.'])->assertRedirect();
+        session()->forget('status');
+        foreach ([$dteDh, $saso, $cd] as $downstream) {
+            $this->actingAs($downstream)->get(route('staff.pipeline', ['status' => 'rejected']))->assertOk()->assertDontSeeText($loa->control_number);
+            $this->actingAs($downstream)->get(route('staff.reports'))->assertOk()->assertDontSeeText($loa->control_number);
+        }
+
+        // Reopen and PC approves -> now visible to DTE DH (Stage 2), still hidden from SASO & CD
+        $this->actingAs($beedPc)->post(route('staff.loa.reopen', $loa))->assertRedirect();
+        $this->actingAs($beedPc)->post(route('staff.loa.approve', $loa))->assertRedirect();
+        session()->forget('status');
+
+        $this->actingAs($dteDh)->get(route('staff.pipeline'))->assertOk()->assertSeeText($loa->control_number);
+        $this->actingAs($dteDh)->get(route('staff.loa.show', $loa))->assertOk();
+        foreach ([$saso, $cd] as $downstream) {
+            $this->actingAs($downstream)->get(route('staff.pipeline'))->assertOk()->assertDontSeeText($loa->control_number);
+            $this->actingAs($downstream)->get(route('staff.loa.show', $loa))->assertForbidden();
+        }
+
+        // DTE DH approves -> now visible to SASO (Stage 3), still hidden from CD
+        $this->actingAs($dteDh)->post(route('staff.loa.approve', $loa))->assertRedirect();
+        session()->forget('status');
+        $this->actingAs($saso)->get(route('staff.pipeline'))->assertOk()->assertSeeText($loa->control_number);
+        $this->actingAs($saso)->get(route('staff.loa.show', $loa))->assertOk();
+        $this->actingAs($cd)->get(route('staff.pipeline'))->assertOk()->assertDontSeeText($loa->control_number);
+        $this->actingAs($cd)->get(route('staff.loa.show', $loa))->assertForbidden();
+
+        // SASO approves -> now visible to Campus Director (Stage 4)
+        $this->actingAs($saso)->post(route('staff.loa.approve', $loa))->assertRedirect();
+        session()->forget('status');
+        $this->actingAs($cd)->get(route('staff.pipeline'))->assertOk()->assertSeeText($loa->control_number);
+        $this->actingAs($cd)->get(route('staff.loa.show', $loa))->assertOk();
     }
 
     public function test_saso_encoded_education_loa_populates_program_coordinator_approval_stage(): void

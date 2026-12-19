@@ -94,9 +94,7 @@
                 <div>
                     <label for="middle_name" class="block text-sm font-medium text-maroon-900">Middle name <span class="font-normal text-maroon-800/50">(optional)</span></label>
                     <input id="middle_name" name="middle_name" value="{{ old('middle_name', $loa->middle_name) }}" placeholder="e.g. Reyes or R."
-                        data-official-name
-                        @if (!empty($officialPrefill)) readonly @endif
-                        class="mt-1 w-full rounded-xl border border-maroon-900/15 px-3 py-3 text-base outline-none ring-maroon-700 focus:ring-2 @if (!empty($officialPrefill)) bg-maroon-50 @else bg-cream-50 @endif @error('middle_name') border-red-400 bg-red-50 @enderror">
+                        class="mt-1 w-full rounded-xl border border-maroon-900/15 bg-cream-50 px-3 py-3 text-base outline-none ring-maroon-700 focus:ring-2 @error('middle_name') border-red-400 bg-red-50 @enderror">
                     @error('middle_name') <p class="mt-1 text-sm text-maroon-600">{{ $message }}</p> @enderror
                 </div>
                 <div>

@@ -201,10 +201,18 @@ class LoaRequestPolicy
                 return Response::deny('Department Heads can only discontinue LOA requests from their own department.');
             }
 
+            if (! $user->canViewLoaRequest($loaRequest)) {
+                return Response::deny('Program Coordinator must review this Education LOA application first before the Department Head can act on it.');
+            }
+
             return Response::allow();
         }
 
         if ($user->role === UserRole::SasoOfficer) {
+            if (! $user->canViewLoaRequest($loaRequest)) {
+                return Response::deny('Department Head must review this application first before SASO Officer can act on it.');
+            }
+
             return Response::allow();
         }
 

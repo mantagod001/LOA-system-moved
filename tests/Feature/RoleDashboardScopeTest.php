@@ -48,12 +48,38 @@ class RoleDashboardScopeTest extends TestCase
             'department_id' => $this->dcs->id,
         ]);
 
+        $dteDH = User::factory()->create([
+            'role' => UserRole::DepartmentHead,
+            'department_id' => $this->dte->id,
+        ]);
+
         $saso = User::factory()->create([
             'role' => UserRole::SasoOfficer,
         ]);
 
+        $cd = User::factory()->create([
+            'role' => UserRole::CampusDirector,
+        ]);
+
+        $registrar = User::factory()->create([
+            'role' => UserRole::Registrar,
+        ]);
+
+        // DCS DH sees 5 DCS LOAs; DTE DH/SASO/CD do not see unapproved upstream LOAs; Registrar sees all 10
         $this->assertSame(5, LoaRequest::scopeForUser($dcsDH)->count());
-        $this->assertSame(10, LoaRequest::scopeForUser($saso)->count());
+        $this->assertSame(0, LoaRequest::scopeForUser($dteDH)->count());
+        $this->assertSame(0, LoaRequest::scopeForUser($saso)->count());
+        $this->assertSame(0, LoaRequest::scopeForUser($cd)->count());
+        $this->assertSame(10, LoaRequest::scopeForUser($registrar)->count());
+
+        // Advance 2 DCS LOAs to SASO and 1 of those to Campus Director
+        $dcsLoas = LoaRequest::query()->where('department_id', $this->dcs->id)->take(2)->get();
+        $dcsLoas[0]->markApprovedBy($dcsDH);
+        $dcsLoas[1]->markApprovedBy($dcsDH);
+        $dcsLoas[0]->markApprovedBy($saso);
+
+        $this->assertSame(2, LoaRequest::scopeForUser($saso)->count());
+        $this->assertSame(1, LoaRequest::scopeForUser($cd)->count());
     }
 
     /**
@@ -211,6 +237,16 @@ class RoleDashboardScopeTest extends TestCase
     {
         $this->seedLoas(5, 5);
 
+        // Advance all seeded LOAs through DH + SASO so SASO and CD can see them too
+        LoaRequest::query()->each(function (LoaRequest $loa): void {
+            $loa->forceFill([
+                'program_coordinator_status' => $loa->requiresProgramCoordinator() ? \App\Enums\ApprovalStageStatus::Approved : null,
+                'dept_head_status'           => \App\Enums\ApprovalStageStatus::Approved,
+                'saso_status'                => \App\Enums\ApprovalStageStatus::Approved,
+                'campus_director_status'     => \App\Enums\ApprovalStageStatus::Pending,
+            ])->save();
+        });
+
         $roles = [
             UserRole::SasoOfficer,
             UserRole::CampusDirector,
@@ -304,6 +340,11 @@ class RoleDashboardScopeTest extends TestCase
     {
         $this->seedLoas(0, 1);
         $dteLoa = LoaRequest::query()->where('department_id', $this->dte->id)->firstOrFail();
+        $dteLoa->forceFill([
+            'program_coordinator_status' => \App\Enums\ApprovalStageStatus::Approved,
+            'dept_head_status'           => \App\Enums\ApprovalStageStatus::Approved,
+            'saso_status'                => \App\Enums\ApprovalStageStatus::Pending,
+        ])->save();
 
         $saso = User::factory()->create(['role' => UserRole::SasoOfficer]);
 
@@ -318,6 +359,12 @@ class RoleDashboardScopeTest extends TestCase
     public function test_status_badge_renders_on_dashboard_card(): void
     {
         $this->seedLoasWithStatuses();
+        LoaRequest::query()->where('status', '!=', 'draft')->each(function (LoaRequest $loa): void {
+            $loa->forceFill([
+                'dept_head_status' => \App\Enums\ApprovalStageStatus::Approved,
+                'saso_status'      => \App\Enums\ApprovalStageStatus::Pending,
+            ])->save();
+        });
 
         $saso = User::factory()->create(['role' => UserRole::SasoOfficer]);
 
@@ -336,6 +383,12 @@ class RoleDashboardScopeTest extends TestCase
     public function test_dashboard_overview_table_has_7_correct_columns(): void
     {
         $this->seedLoas(3, 0);
+        LoaRequest::query()->each(function (LoaRequest $loa): void {
+            $loa->forceFill([
+                'dept_head_status' => \App\Enums\ApprovalStageStatus::Approved,
+                'saso_status'      => \App\Enums\ApprovalStageStatus::Pending,
+            ])->save();
+        });
 
         $saso = User::factory()->create(['role' => UserRole::SasoOfficer]);
 
@@ -377,6 +430,10 @@ class RoleDashboardScopeTest extends TestCase
     {
         $this->seedLoas(1, 0);
         $loa = LoaRequest::query()->firstOrFail();
+        $loa->forceFill([
+            'dept_head_status' => \App\Enums\ApprovalStageStatus::Approved,
+            'saso_status'      => \App\Enums\ApprovalStageStatus::Pending,
+        ])->save();
 
         $saso = User::factory()->create(['role' => UserRole::SasoOfficer]);
 

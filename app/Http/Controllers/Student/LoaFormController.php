@@ -447,7 +447,6 @@ class LoaFormController extends Controller
 
         $validated['student_id'] = $official->student_id;
         $validated['first_name'] = $official->first_name ?: $validated['first_name'];
-        $validated['middle_name'] = $official->middle_name;
         $validated['last_name'] = $official->last_name ?: $validated['last_name'];
 
         return $validated;

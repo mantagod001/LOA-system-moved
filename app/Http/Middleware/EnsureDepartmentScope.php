@@ -24,7 +24,7 @@ class EnsureDepartmentScope
         }
 
         if ($user->role->is(UserRole::ProgramCoordinator)) {
-            if ($user->program_id && (int) $loa->program_id === (int) $user->program_id) {
+            if ($user->program_id && $loa->requiresProgramCoordinator() && (int) $loa->program_id === (int) $user->program_id) {
                 return $next($request);
             }
 

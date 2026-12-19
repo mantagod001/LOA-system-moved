@@ -157,12 +157,35 @@ class User extends Authenticatable
     {
         if ($this->role->is(UserRole::ProgramCoordinator)) {
             return $this->program_id !== null
+                && $request->requiresProgramCoordinator()
                 && (int) $request->program_id === (int) $this->program_id;
         }
 
         if ($this->role->is(UserRole::DepartmentHead)) {
-            return $this->department_id !== null
-                && (int) $request->department_id === (int) $this->department_id;
+            if ($this->department_id === null || (int) $request->department_id !== (int) $this->department_id) {
+                return false;
+            }
+
+            if ($request->requiresProgramCoordinator()) {
+                return $request->program_coordinator_status?->is(\App\Enums\ApprovalStageStatus::Approved)
+                    || $request->dept_head_status !== null
+                    || $request->status === 'approved';
+            }
+
+            return true;
+        }
+
+        if ($this->role->is(UserRole::SasoOfficer)) {
+            return $request->dept_head_status?->is(\App\Enums\ApprovalStageStatus::Approved)
+                || $request->saso_status !== null
+                || $request->encoded_by !== null
+                || $request->status === 'approved';
+        }
+
+        if ($this->role->is(UserRole::CampusDirector)) {
+            return $request->saso_status?->is(\App\Enums\ApprovalStageStatus::Approved)
+                || $request->campus_director_status !== null
+                || $request->status === 'approved';
         }
 
         return true;

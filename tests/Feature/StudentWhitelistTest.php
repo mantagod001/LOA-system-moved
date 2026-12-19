@@ -414,6 +414,54 @@ class StudentWhitelistTest extends TestCase
         ]);
     }
 
+    public function test_form_keeps_middle_name_editable_when_whitelist_middle_name_is_empty(): void
+    {
+        Mail::fake();
+        Storage::fake('local');
+        $this->seed();
+
+        $department = Department::query()->where('code', 'DCS')->firstOrFail();
+        $program = Program::query()->where('code', 'BSIT')->firstOrFail();
+
+        StudentWhitelist::query()->create([
+            'student_id'  => '2024-7777',
+            'first_name'  => 'Luffy',
+            'middle_name' => '',
+            'last_name'   => 'Monkey',
+            'gender'      => 'Male',
+            'program'     => 'BSIT',
+            'email'       => 'luffy@evsu.edu.ph',
+        ]);
+
+        $token = $this->issueFormToken('luffy@evsu.edu.ph', '2024-7777');
+        $html = $this->get(route('student.form.show', $token))
+            ->assertOk()
+            ->getContent();
+
+        // student_id, first_name, and last_name remain readonly; middle_name is editable
+        $this->assertMatchesRegularExpression('/<input[^>]*id="student_id"[^>]*readonly/s', $html);
+        $this->assertMatchesRegularExpression('/<input[^>]*id="first_name"[^>]*readonly/s', $html);
+        $this->assertMatchesRegularExpression('/<input[^>]*id="last_name"[^>]*readonly/s', $html);
+        $this->assertDoesNotMatchRegularExpression('/<input[^>]*id="middle_name"[^>]*readonly/s', $html);
+
+        // Student enters middle name "d" (normalized to "D.") even if trying to spoof first/last name
+        $this->post(route('student.form.store', $token), $this->formPayload($department->id, $program->id, [
+            'student_id'  => '2024-7777',
+            'first_name'  => 'Fake',
+            'middle_name' => 'd',
+            'last_name'   => 'Spoof',
+        ]))->assertRedirect(route('student.form.submitted', $token));
+
+        $this->assertDatabaseHas('loa_requests', [
+            'student_id'  => '2024-7777',
+            'first_name'  => 'Luffy',
+            'middle_name' => 'D.',
+            'last_name'   => 'Monkey',
+            'full_name'   => 'Luffy D. Monkey',
+            'status'      => 'submitted',
+        ]);
+    }
+
     public function test_unlisted_student_record_does_not_proceed_to_email_step(): void
     {
         Mail::fake();

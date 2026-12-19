@@ -164,18 +164,19 @@ class ApprovalPipelineTest extends TestCase
     {
         $loa = $this->createSubmittedLoa($this->dcs, $this->bsit);
         $saso = User::factory()->create(['role' => UserRole::SasoOfficer]);
+        $cd = User::factory()->create(['role' => UserRole::CampusDirector]);
         $dhDcs = User::factory()->create(['role' => UserRole::DepartmentHead, 'department_id' => $this->dcs->id]);
 
-        // When DH has not approved yet: SASO sees locked state and explanation
+        // When DH has not approved yet: SASO and CD cannot see the application yet
         $this->actingAs($saso)->get(route('staff.pipeline'))
             ->assertOk()
-            ->assertSeeText('Waiting for Department Head')
-            ->assertDontSee('Approve LOA');
-
-        $this->actingAs($saso)->get(route('staff.loa.show', $loa))
+            ->assertDontSeeText($loa->control_number);
+        $this->actingAs($cd)->get(route('staff.pipeline'))
             ->assertOk()
-            ->assertSeeText('Department Head must approve this application first before SASO Officer can review or approve it.')
-            ->assertDontSee('Approve LOA');
+            ->assertDontSeeText($loa->control_number);
+
+        $this->actingAs($saso)->get(route('staff.loa.show', $loa))->assertForbidden();
+        $this->actingAs($cd)->get(route('staff.loa.show', $loa))->assertForbidden();
 
         // Now DH approves
         $this->actingAs($dhDcs)->post(route('staff.loa.approve', $loa))->assertRedirect();
@@ -191,10 +192,15 @@ class ApprovalPipelineTest extends TestCase
             ->assertOk()
             ->assertSeeText('Approved by you');
 
-        // SASO now has the unlocked action button
+        // SASO now sees the application with unlocked action button, while CD still cannot see it
         $this->actingAs($saso)->get(route('staff.pipeline'))
             ->assertOk()
+            ->assertSeeText($loa->control_number)
             ->assertSeeText('Approve LOA');
+
+        $this->actingAs($cd)->get(route('staff.pipeline'))
+            ->assertOk()
+            ->assertDontSeeText($loa->control_number);
     }
 
     /**
@@ -406,6 +412,13 @@ class ApprovalPipelineTest extends TestCase
         ]);
 
         $pendingLoa = $this->createSubmittedLoa($this->dte, $this->beed);
+        $pendingLoa->forceFill([
+            'program_coordinator_status' => ApprovalStageStatus::Approved,
+            'program_coordinator_at'     => now(),
+            'dept_head_status'           => ApprovalStageStatus::Approved,
+            'dept_head_at'               => now(),
+            'saso_status'                => ApprovalStageStatus::Pending,
+        ])->save();
 
         // Default Excel (.xlsx) export includes clickable PDF links
         $response = $this->actingAs($saso)->get(route('staff.reports.export'));
@@ -762,7 +775,16 @@ class ApprovalPipelineTest extends TestCase
         Mail::fake();
 
         $loa = $this->createSubmittedLoa($this->dcs, $this->bsit);
+        $dh = User::factory()->create(['role' => UserRole::DepartmentHead, 'department_id' => $this->dcs->id]);
         $saso = User::factory()->create(['role' => UserRole::SasoOfficer]);
+
+        // Before DH approves, SASO cannot view or discontinue this LOA
+        $this->actingAs($saso)
+            ->post(route('staff.loa.discontinue', $loa), ['reason' => 'Too early.'])
+            ->assertForbidden();
+
+        // Once DH approves (now at SASO stage), SASO can discontinue it
+        $loa->markApprovedBy($dh);
 
         $this->actingAs($saso)
             ->post(route('staff.loa.discontinue', $loa), ['reason' => 'Student opted for study leave cancellation.'])
@@ -831,6 +853,13 @@ class ApprovalPipelineTest extends TestCase
     public function test_campus_director_registrar_and_admin_cannot_discontinue_loa(): void
     {
         $loa = $this->createSubmittedLoa($this->dcs, $this->bsit);
+        $loa->forceFill([
+            'dept_head_status'       => ApprovalStageStatus::Approved,
+            'dept_head_at'           => now(),
+            'saso_status'            => ApprovalStageStatus::Approved,
+            'saso_at'                => now(),
+            'campus_director_status' => ApprovalStageStatus::Pending,
+        ])->save();
 
         foreach ([
             UserRole::CampusDirector,
@@ -861,12 +890,18 @@ class ApprovalPipelineTest extends TestCase
         ]);
         $saso = User::factory()->create(['role' => UserRole::SasoOfficer]);
 
-        foreach ([$dcsHead, $saso] as $staff) {
-            $this->actingAs($staff)
-                ->get(route('staff.loa.show', $loa))
-                ->assertOk()
-                ->assertSeeText('Mark as Discontinued');
-        }
+        // Own DH sees discontinue immediately
+        $this->actingAs($dcsHead)
+            ->get(route('staff.loa.show', $loa))
+            ->assertOk()
+            ->assertSeeText('Mark as Discontinued');
+
+        // SASO sees discontinue once DH approves
+        $loa->markApprovedBy($dcsHead);
+        $this->actingAs($saso)
+            ->get(route('staff.loa.show', $loa))
+            ->assertOk()
+            ->assertSeeText('Mark as Discontinued');
     }
 
     public function test_pipeline_extension_tab_filters_extensions(): void
@@ -896,7 +931,9 @@ class ApprovalPipelineTest extends TestCase
             'parent_phone' => '09123456789',
             'status' => 'submitted',
             'submitted_at' => now(),
-            'dept_head_status' => ApprovalStageStatus::Pending,
+            'dept_head_status' => ApprovalStageStatus::Approved,
+            'dept_head_at' => now(),
+            'saso_status' => ApprovalStageStatus::Pending,
         ]);
         $extensionLoa->assignControlNumber();
         $extensionLoa->save();
@@ -961,6 +998,11 @@ class ApprovalPipelineTest extends TestCase
         $saso = User::factory()->create(['role' => UserRole::SasoOfficer]);
 
         $submitted = $this->createSubmittedLoa($this->dcs, $this->bsit);
+        $submitted->forceFill([
+            'dept_head_status' => ApprovalStageStatus::Approved,
+            'dept_head_at'     => now(),
+            'saso_status'      => ApprovalStageStatus::Pending,
+        ])->save();
 
         $overdue = $this->createSubmittedLoa($this->dcs, $this->bsit);
         $overdue->forceFill([
@@ -986,6 +1028,9 @@ class ApprovalPipelineTest extends TestCase
 
         $discontinued = $this->createSubmittedLoa($this->dcs, $this->bsit);
         $discontinued->forceFill([
+            'dept_head_status' => ApprovalStageStatus::Approved,
+            'dept_head_at'     => now(),
+            'saso_status'      => ApprovalStageStatus::Pending,
             'status' => 'discontinued',
             'discontinued_at' => now(),
             'discontinued_by' => $saso->id,
@@ -1046,11 +1091,14 @@ class ApprovalPipelineTest extends TestCase
             ->assertOk()
             ->assertSeeText('Re-approve Application');
 
-        // SASO can re-open it
-        $this->actingAs($saso)->post(route('staff.loa.reopen', $loa))->assertRedirect();
+        // SASO cannot see or reopen a rejection that never reached SASO
+        $this->actingAs($saso)->post(route('staff.loa.reopen', $loa))->assertForbidden();
+
+        // DH re-opens their own rejection
+        $this->actingAs($dh)->post(route('staff.loa.reopen', $loa))->assertRedirect();
 
         // Duplicate reopen request redirects cleanly without error
-        $this->actingAs($saso)->post(route('staff.loa.reopen', $loa))->assertRedirect();
+        $this->actingAs($dh)->post(route('staff.loa.reopen', $loa))->assertRedirect();
 
         $fresh = $loa->fresh();
         $this->assertSame('submitted', $fresh->status);
@@ -1347,6 +1395,7 @@ class ApprovalPipelineTest extends TestCase
         ])->assertRedirect();
 
         $discontinuedLoa = $this->createSubmittedLoa($this->dcs, $this->bsit);
+        $discontinuedLoa->markApprovedBy($dcsDh);
         $this->actingAs($saso)->post(route('staff.loa.discontinue', $discontinuedLoa), [
             'reason' => 'Student withdrew request.',
         ])->assertRedirect();
