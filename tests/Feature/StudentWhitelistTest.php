@@ -130,7 +130,7 @@ class StudentWhitelistTest extends TestCase
             'student_id' => '2023-11223',
             'first_name' => 'Pedro',
             'last_name'  => 'Gomez',
-            'gender'     => 'male',
+            'gender'     => 'Male',
             'program'    => 'BSIT',
         ]);
     }
@@ -143,27 +143,129 @@ class StudentWhitelistTest extends TestCase
             'department_id' => null,
         ]);
 
-        // Add with dashes
-        $this->actingAs($saso)->post(route('staff.students.manual'), [
-            'student_id'  => '2023-99881',
-            'first_name'  => 'Carlos',
-            'last_name'   => 'Mendoza',
-            'program'     => 'BSIT',
-        ])->assertRedirect();
-
-        $this->assertEquals(1, StudentWhitelist::where('student_id', '2023-99881')->count());
-
-        // Add same student with unhyphenated ID: updates in place, does not create duplicate
+        // Add with unhyphenated ID -> normalizes to 2023-99881
         $this->actingAs($saso)->post(route('staff.students.manual'), [
             'student_id'  => '202399881',
-            'first_name'  => 'Carlos Updated',
+            'first_name'  => 'Carlos',
             'last_name'   => 'Mendoza',
+            'gender'      => 'Male',
             'program'     => 'BSIT',
         ])->assertRedirect();
 
         $this->assertEquals(1, StudentWhitelist::where('student_id', '2023-99881')->count());
         $this->assertEquals(0, StudentWhitelist::where('student_id', '202399881')->count());
-        $this->assertEquals('Carlos Updated', StudentWhitelist::where('student_id', '2023-99881')->value('first_name'));
+
+        // Re-adding same student via Add rejects duplicate Student ID
+        $this->actingAs($saso)->post(route('staff.students.manual'), [
+            'student_id'  => '2023-99881',
+            'first_name'  => 'Carlos',
+            'last_name'   => 'Mendoza',
+            'gender'      => 'Male',
+            'program'     => 'BSIT',
+        ])->assertSessionHasErrors('student_id');
+
+        // Adding same person with a different Student ID also rejects duplicate record
+        $this->actingAs($saso)->post(route('staff.students.manual'), [
+            'student_id'  => '2023-99882',
+            'first_name'  => 'Carlos',
+            'last_name'   => 'Mendoza',
+            'gender'      => 'Male',
+            'program'     => 'BSIT',
+        ])->assertSessionHasErrors('student_id');
+
+        $this->assertEquals(1, StudentWhitelist::count());
+
+        // Editing via PATCH updates the record in place (including changing student_id without leaving a duplicate)
+        $carlos = StudentWhitelist::where('student_id', '2023-99881')->firstOrFail();
+
+        $this->actingAs($saso)->patch(route('staff.students.update', $carlos), [
+            'student_id'  => '2023-99889',
+            'first_name'  => 'Carlos Updated',
+            'last_name'   => 'Mendoza',
+            'gender'      => 'Male',
+            'program'     => 'BSIT',
+        ])->assertRedirect();
+
+        $this->assertEquals(0, StudentWhitelist::where('student_id', '2023-99881')->count());
+        $this->assertEquals(1, StudentWhitelist::where('student_id', '2023-99889')->count());
+        $this->assertEquals('Carlos Updated', $carlos->fresh()->first_name);
+    }
+
+    public function test_saso_manual_add_and_edit_require_primary_fields_and_filter_by_name_and_course(): void
+    {
+        $this->seed();
+        $saso = User::factory()->create([
+            'role' => UserRole::SasoOfficer,
+            'department_id' => null,
+        ]);
+
+        // Missing gender and program are rejected
+        $this->actingAs($saso)->post(route('staff.students.manual'), [
+            'student_id' => '2024-11001',
+            'first_name' => 'Ana',
+            'last_name'  => 'Reyes',
+        ])->assertSessionHasErrors(['gender', 'program']);
+
+        // Invalid student ID format is rejected
+        $this->actingAs($saso)->post(route('staff.students.manual'), [
+            'student_id' => '1234',
+            'first_name' => 'Ana',
+            'last_name'  => 'Reyes',
+            'gender'     => 'Female',
+            'program'    => 'BSIT',
+        ])->assertSessionHasErrors('student_id');
+
+        $this->assertDatabaseCount('student_whitelist', 0);
+
+        // Add two students in different programs
+        $ana = StudentWhitelist::create([
+            'student_id'  => '2024-11001',
+            'first_name'  => 'Ana',
+            'middle_name' => 'Santos',
+            'last_name'   => 'Dela Cruz',
+            'gender'      => 'Female',
+            'program'     => 'BSIT',
+        ]);
+        StudentWhitelist::create([
+            'student_id'  => '2024-11002',
+            'first_name'  => 'Mark',
+            'middle_name' => 'Lee',
+            'last_name'   => 'Villanueva',
+            'gender'      => 'Male',
+            'program'     => 'BEED',
+        ]);
+
+        // Editing Ana to Mark's student_id is rejected cleanly without overwriting Mark
+        $this->actingAs($saso)->patch(route('staff.students.update', $ana), [
+            'student_id' => '2024-11002',
+            'first_name' => 'Ana',
+            'last_name'  => 'Dela Cruz',
+            'gender'     => 'Female',
+            'program'    => 'BSIT',
+        ])->assertSessionHasErrors('student_id');
+
+        // Clear flashed validation errors from the rejected PATCH before testing GET filters
+        session()->forget('errors');
+
+        // Multi-word full name search ("Dela Cruz, Ana" and "Ana Santos Dela Cruz") works
+        $this->actingAs($saso)
+            ->get(route('staff.students.index', ['q' => 'Dela Cruz, Ana']))
+            ->assertOk()
+            ->assertSeeText('2024-11001')
+            ->assertDontSeeText('2024-11002');
+
+        $this->actingAs($saso)
+            ->get(route('staff.students.index', ['q' => 'Santos']))
+            ->assertOk()
+            ->assertSeeText('2024-11001')
+            ->assertDontSeeText('2024-11002');
+
+        // Filter by Course/Program dropdown
+        $this->actingAs($saso)
+            ->get(route('staff.students.index', ['program' => 'BEED']))
+            ->assertOk()
+            ->assertSeeText('2024-11002')
+            ->assertDontSeeText('2024-11001');
     }
 
     public function test_student_otp_verification_auto_updates_empty_whitelist_email(): void

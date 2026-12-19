@@ -38,10 +38,22 @@
                 </p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-                <form method="GET" action="{{ route('staff.students.index') }}" class="flex flex-wrap gap-2">
-                    <input type="search" name="q" value="{{ $search }}" placeholder="ID, name, or program"
+                <form method="GET" action="{{ route('staff.students.index') }}" class="flex flex-wrap items-center gap-2">
+                    <input type="search" name="q" value="{{ $search }}" placeholder="ID, name, or email"
                            class="rounded-lg border border-maroon-900/15 bg-cream-50 px-3 py-2 text-sm text-maroon-950 outline-none ring-maroon-700 focus:ring-2">
+                    <select name="program" onchange="this.form.submit()"
+                            class="max-w-[15rem] rounded-lg border border-maroon-900/15 bg-cream-50 px-3 py-2 text-sm text-maroon-950 outline-none ring-maroon-700 focus:ring-2">
+                        <option value="">All Courses / Programs</option>
+                        @foreach ($programs as $prog)
+                            <option value="{{ $prog->code }}" @selected($selectedProgram === $prog->code)>
+                                {{ $prog->code }} — {{ $prog->name }}
+                            </option>
+                        @endforeach
+                    </select>
                     <button type="submit" class="rounded-lg border border-maroon-900/15 bg-white px-3 py-2 text-sm font-medium text-maroon-800 hover:bg-cream-100">Filter</button>
+                    @if ($search !== '' || $selectedProgram !== '')
+                        <a href="{{ route('staff.students.index') }}" class="rounded-lg border border-maroon-900/15 bg-white px-3 py-2 text-sm font-medium text-maroon-700 hover:bg-cream-100">Reset</a>
+                    @endif
                     <a href="{{ route('staff.students.export', request()->query()) }}" class="rounded-lg border border-maroon-900/15 bg-white px-3 py-2 text-sm font-medium text-maroon-800 hover:bg-cream-100">Export CSV</a>
                 </form>
                 <button type="button" onclick="openAddModal()"
@@ -81,6 +93,8 @@
                             <td class="whitespace-nowrap px-5 py-3 text-right">
                                 <div class="flex items-center justify-end gap-1.5">
                                     <button type="button"
+                                            data-id="{{ $student->id }}"
+                                            data-update-url="{{ route('staff.students.update', $student) }}"
                                             data-student-id="{{ $student->student_id }}"
                                             data-first-name="{{ $student->first_name }}"
                                             data-middle-name="{{ $student->middle_name ?? '' }}"
@@ -102,7 +116,13 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6" class="px-5 py-12 text-center text-sm text-maroon-900/55">No students on the list yet. Upload an Excel/CSV file or click "+ Add Student" to start.</td>
+                            <td colspan="6" class="px-5 py-12 text-center text-sm text-maroon-900/55">
+                                @if ($search !== '' || $selectedProgram !== '')
+                                    No students matched your current search or course filter.
+                                @else
+                                    No students on the list yet. Upload an Excel/CSV file or click "+ Add Student" to start.
+                                @endif
+                            </td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -114,63 +134,99 @@
     </div>
 
     {{-- Manual Add / Edit Student Modal --}}
-    <div id="add-student-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-black/50 p-4">
+    @php
+        $modalErrors = $errors->hasAny(['student_id', 'last_name', 'first_name', 'middle_name', 'gender', 'program', 'email']);
+        $isOldEdit = filled(old('_editing_url'));
+        $oldProgram = (string) old('program', '');
+        $oldGender = (string) old('gender', '');
+    @endphp
+    <div id="add-student-modal" class="fixed inset-0 z-50 {{ $modalErrors ? '' : 'hidden' }} flex items-center justify-center bg-black/50 p-4">
         <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
             <div class="flex items-center justify-between border-b border-maroon-900/10 pb-3">
-                <h3 id="modal-title" class="text-base font-bold text-maroon-950">Add Student to Official List</h3>
+                <h3 id="modal-title" class="text-base font-bold text-maroon-950">
+                    {{ $modalErrors && $isOldEdit ? 'Edit Student' : 'Add Student to Official List' }}
+                </h3>
                 <button type="button" onclick="closeModal()" class="text-maroon-900/50 hover:text-maroon-950 text-xl font-bold">&times;</button>
             </div>
-            <form method="POST" action="{{ route('staff.students.manual') }}" class="mt-4 space-y-3">
+            <form id="student-modal-form" method="POST"
+                  action="{{ $modalErrors && $isOldEdit ? old('_editing_url') : route('staff.students.manual') }}"
+                  class="mt-4 space-y-3">
                 @csrf
+                <input type="hidden" id="modal-method" name="_method" value="{{ $modalErrors && $isOldEdit ? 'PATCH' : 'POST' }}">
+                <input type="hidden" id="modal-editing-url" name="_editing_url" value="{{ $modalErrors ? old('_editing_url', '') : '' }}">
+
+                @if ($modalErrors)
+                    <div class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                        Please fix the highlighted error(s) below and try again.
+                    </div>
+                @endif
+
                 <div>
                     <label class="block text-xs font-semibold uppercase text-maroon-900/70">Student ID / Number <span class="text-red-600">*</span></label>
                     <input type="text" id="modal-student-id" name="student_id" required placeholder="e.g. 2022-10842"
-                           class="mt-1 w-full rounded-lg border border-maroon-900/15 bg-cream-50 px-3 py-2 text-sm text-maroon-950 outline-none focus:ring-2 focus:ring-maroon-700">
+                           value="{{ $modalErrors ? old('student_id', '') : '' }}"
+                           class="mt-1 w-full rounded-lg border border-maroon-900/15 bg-cream-50 px-3 py-2 text-sm text-maroon-950 outline-none focus:ring-2 focus:ring-maroon-700 @error('student_id') border-red-400 bg-red-50 @enderror">
+                    @error('student_id') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-semibold uppercase text-maroon-900/70">Last Name <span class="text-red-600">*</span></label>
                         <input type="text" id="modal-last-name" name="last_name" required placeholder="e.g. Dela Cruz"
-                               class="mt-1 w-full rounded-lg border border-maroon-900/15 bg-cream-50 px-3 py-2 text-sm text-maroon-950 outline-none focus:ring-2 focus:ring-maroon-700">
+                               value="{{ $modalErrors ? old('last_name', '') : '' }}"
+                               class="mt-1 w-full rounded-lg border border-maroon-900/15 bg-cream-50 px-3 py-2 text-sm text-maroon-950 outline-none focus:ring-2 focus:ring-maroon-700 @error('last_name') border-red-400 bg-red-50 @enderror">
+                        @error('last_name') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                     </div>
                     <div>
                         <label class="block text-xs font-semibold uppercase text-maroon-900/70">Given / First Name <span class="text-red-600">*</span></label>
                         <input type="text" id="modal-first-name" name="first_name" required placeholder="e.g. Juan"
-                               class="mt-1 w-full rounded-lg border border-maroon-900/15 bg-cream-50 px-3 py-2 text-sm text-maroon-950 outline-none focus:ring-2 focus:ring-maroon-700">
+                               value="{{ $modalErrors ? old('first_name', '') : '' }}"
+                               class="mt-1 w-full rounded-lg border border-maroon-900/15 bg-cream-50 px-3 py-2 text-sm text-maroon-950 outline-none focus:ring-2 focus:ring-maroon-700 @error('first_name') border-red-400 bg-red-50 @enderror">
+                        @error('first_name') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                     </div>
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-semibold uppercase text-maroon-900/70">Middle Name <span class="text-xs font-normal text-maroon-900/40">(optional)</span></label>
                         <input type="text" id="modal-middle-name" name="middle_name" placeholder="e.g. Reyes"
-                               class="mt-1 w-full rounded-lg border border-maroon-900/15 bg-cream-50 px-3 py-2 text-sm text-maroon-950 outline-none focus:ring-2 focus:ring-maroon-700">
+                               value="{{ $modalErrors ? old('middle_name', '') : '' }}"
+                               class="mt-1 w-full rounded-lg border border-maroon-900/15 bg-cream-50 px-3 py-2 text-sm text-maroon-950 outline-none focus:ring-2 focus:ring-maroon-700 @error('middle_name') border-red-400 bg-red-50 @enderror">
+                        @error('middle_name') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                     </div>
                     <div>
-                        <label class="block text-xs font-semibold uppercase text-maroon-900/70">Gender <span class="text-xs font-normal text-maroon-900/40">(optional)</span></label>
-                        <select id="modal-gender" name="gender" class="mt-1 w-full rounded-lg border border-maroon-900/15 bg-cream-50 px-3 py-2 text-sm text-maroon-950 outline-none focus:ring-2 focus:ring-maroon-700">
+                        <label class="block text-xs font-semibold uppercase text-maroon-900/70">Gender <span class="text-red-600">*</span></label>
+                        <select id="modal-gender" name="gender" required
+                                class="mt-1 w-full rounded-lg border border-maroon-900/15 bg-cream-50 px-3 py-2 text-sm text-maroon-950 outline-none focus:ring-2 focus:ring-maroon-700 @error('gender') border-red-400 bg-red-50 @enderror">
                             <option value="">Select gender</option>
-                            <option value="Male">Male</option>
-                            <option value="Female">Female</option>
+                            <option value="Male" @selected($modalErrors && strcasecmp($oldGender, 'Male') === 0)>Male</option>
+                            <option value="Female" @selected($modalErrors && strcasecmp($oldGender, 'Female') === 0)>Female</option>
                         </select>
+                        @error('gender') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                     </div>
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
-                        <label class="block text-xs font-semibold uppercase text-maroon-900/70">Program / Course <span class="text-xs font-normal text-maroon-900/40">(optional)</span></label>
-                        <select id="modal-program" name="program" class="mt-1 w-full rounded-lg border border-maroon-900/15 bg-cream-50 px-3 py-2 text-sm text-maroon-950 outline-none focus:ring-2 focus:ring-maroon-700">
+                        <label class="block text-xs font-semibold uppercase text-maroon-900/70">Program / Course <span class="text-red-600">*</span></label>
+                        <select id="modal-program" name="program" required
+                                class="mt-1 w-full rounded-lg border border-maroon-900/15 bg-cream-50 px-3 py-2 text-sm text-maroon-950 outline-none focus:ring-2 focus:ring-maroon-700 @error('program') border-red-400 bg-red-50 @enderror">
                             <option value="">Select program / course</option>
                             @foreach ($programs as $prog)
-                                <option value="{{ $prog->code }}">{{ $prog->code }} — {{ $prog->name }}</option>
+                                <option value="{{ $prog->code }}" @selected($modalErrors && $oldProgram === $prog->code)>{{ $prog->code }} — {{ $prog->name }}</option>
                             @endforeach
+                            @if ($modalErrors && $oldProgram !== '' && ! $programs->contains('code', $oldProgram))
+                                <option value="{{ $oldProgram }}" data-custom-program="1" selected>{{ $oldProgram }}</option>
+                            @endif
                         </select>
+                        @error('program') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                     </div>
                     <div>
                         <label class="block text-xs font-semibold uppercase text-maroon-900/70">Email <span class="text-xs font-normal text-maroon-900/40">(optional)</span></label>
                         <input type="email" id="modal-email" name="email" placeholder="e.g. personal or evsu email"
-                               class="mt-1 w-full rounded-lg border border-maroon-900/15 bg-cream-50 px-3 py-2 text-sm text-maroon-950 outline-none focus:ring-2 focus:ring-maroon-700">
+                               value="{{ $modalErrors ? old('email', '') : '' }}"
+                               class="mt-1 w-full rounded-lg border border-maroon-900/15 bg-cream-50 px-3 py-2 text-sm text-maroon-950 outline-none focus:ring-2 focus:ring-maroon-700 @error('email') border-red-400 bg-red-50 @enderror">
+                        @error('email') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                     </div>
                 </div>
-                <p class="text-xs text-maroon-900/50">Note: Saving with an existing Student ID will update that student's record.</p>
+                <p class="text-xs text-maroon-900/50">Fields marked <span class="text-red-600">*</span> are required. Duplicate Student IDs or duplicate student records are not allowed.</p>
                 <div class="mt-5 flex justify-end gap-2 border-t border-maroon-900/10 pt-4">
                     <button type="button" onclick="closeModal()"
                             class="rounded-lg border border-maroon-900/15 bg-white px-4 py-2 text-sm font-semibold text-maroon-700 hover:bg-cream-50">
@@ -178,7 +234,7 @@
                     </button>
                     <button type="submit" id="modal-submit-btn"
                             class="rounded-lg bg-maroon-800 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-maroon-700">
-                        Save Student
+                        {{ $modalErrors && $isOldEdit ? 'Update Student' : 'Save Student' }}
                     </button>
                 </div>
             </form>
@@ -186,7 +242,22 @@
     </div>
 
     <script>
+        const addStudentActionUrl = @json(route('staff.students.manual'));
+
+        function clearCustomProgramOptions() {
+            const progSelect = document.getElementById('modal-program');
+            Array.from(progSelect.options).forEach(opt => {
+                if (opt.dataset.customProgram === '1') {
+                    opt.remove();
+                }
+            });
+        }
+
         function openAddModal() {
+            clearCustomProgramOptions();
+            document.getElementById('student-modal-form').action = addStudentActionUrl;
+            document.getElementById('modal-method').value = 'POST';
+            document.getElementById('modal-editing-url').value = '';
             document.getElementById('modal-title').textContent = 'Add Student to Official List';
             document.getElementById('modal-student-id').value = '';
             document.getElementById('modal-last-name').value = '';
@@ -200,6 +271,10 @@
         }
 
         function openEditModalFromButton(btn) {
+            clearCustomProgramOptions();
+            document.getElementById('student-modal-form').action = btn.dataset.updateUrl;
+            document.getElementById('modal-method').value = 'PATCH';
+            document.getElementById('modal-editing-url').value = btn.dataset.updateUrl;
             document.getElementById('modal-title').textContent = 'Edit Student: ' + btn.dataset.studentId;
             document.getElementById('modal-student-id').value = btn.dataset.studentId;
             document.getElementById('modal-last-name').value = btn.dataset.lastName;
@@ -217,7 +292,7 @@
                 }
             }
 
-            // Set program dropdown (auto-match code or name, or preserve custom)
+            // Set program dropdown (auto-match code or name, or preserve custom legacy value)
             let progSelect = document.getElementById('modal-program');
             let targetProg = (btn.dataset.program || '').trim();
             progSelect.value = '';
@@ -241,6 +316,7 @@
                 }
                 if (!found) {
                     let customOpt = new Option(targetProg, targetProg, true, true);
+                    customOpt.dataset.customProgram = '1';
                     progSelect.add(customOpt);
                 }
             }

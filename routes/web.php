@@ -73,6 +73,7 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/staff/students', [StudentWhitelistController::class, 'index'])->name('staff.students.index');
     Route::post('/staff/students/manual', [StudentWhitelistController::class, 'storeManual'])->name('staff.students.manual');
+    Route::patch('/staff/students/{student}', [StudentWhitelistController::class, 'updateManual'])->name('staff.students.update');
     Route::get('/staff/students/export', [StudentWhitelistController::class, 'export'])->name('staff.students.export');
     Route::post('/staff/students/preview', [StudentWhitelistController::class, 'preview'])->name('staff.students.preview');
     Route::get('/staff/students/preview', [StudentWhitelistController::class, 'showPreview'])->name('staff.students.preview.show');

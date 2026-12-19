@@ -30,10 +30,11 @@ class StudentWhitelistController extends Controller
         $programs = \App\Models\Program::query()->orderBy('code')->get(['id', 'code', 'name']);
 
         return view('staff.student-whitelist', [
-            'students'   => $students,
-            'totalCount' => StudentWhitelist::query()->count(),
-            'search'     => $request->string('q')->toString(),
-            'programs'   => $programs,
+            'students'        => $students,
+            'totalCount'      => StudentWhitelist::query()->count(),
+            'search'          => trim($request->string('q')->toString()),
+            'selectedProgram' => trim($request->string('program')->toString()),
+            'programs'        => $programs,
         ]);
     }
 
@@ -68,55 +69,144 @@ class StudentWhitelistController extends Controller
     {
         $this->authorizeSaso();
 
+        $attributes = $this->validateAndNormalizeStudent($request);
+
+        StudentWhitelist::create($attributes);
+
+        return redirect()->route('staff.students.index')
+            ->with('status', "Student {$attributes['student_id']} ({$attributes['first_name']} {$attributes['last_name']}) added to the official list.");
+    }
+
+    public function updateManual(Request $request, StudentWhitelist $student): RedirectResponse
+    {
+        $this->authorizeSaso();
+
+        $attributes = $this->validateAndNormalizeStudent($request, $student);
+
+        $student->update($attributes);
+
+        return redirect()->route('staff.students.index')
+            ->with('status', "Student {$attributes['student_id']} ({$attributes['first_name']} {$attributes['last_name']}) updated.");
+    }
+
+    /**
+     * Validate required student directory fields, normalize values, and guard against duplicates.
+     *
+     * @return array{student_id: string, first_name: string, middle_name: string, last_name: string, gender: string, program: string, email: ?string}
+     */
+    private function validateAndNormalizeStudent(Request $request, ?StudentWhitelist $ignoreStudent = null): array
+    {
         $validated = $request->validate([
             'student_id'  => ['required', 'string', 'max:30'],
             'first_name'  => ['required', 'string', 'max:100'],
             'middle_name' => ['nullable', 'string', 'max:100'],
             'last_name'   => ['required', 'string', 'max:100'],
-            'gender'      => ['nullable', 'string', 'max:20'],
-            'program'     => ['nullable', 'string', 'max:100'],
+            'gender'      => ['required', 'string', 'max:20', function (string $attribute, mixed $value, \Closure $fail): void {
+                $normalized = strtolower(trim((string) $value));
+                if (! in_array($normalized, ['male', 'female'], true)) {
+                    $fail('Please select a valid gender (Male or Female).');
+                }
+            }],
+            'program'     => ['required', 'string', 'max:100'],
             'email'       => ['nullable', 'email', 'max:255'],
         ], [
             'student_id.required' => 'Student ID is required.',
-            'first_name.required' => 'First / Given name is required.',
             'last_name.required'  => 'Last name is required.',
+            'first_name.required' => 'First / Given name is required.',
+            'gender.required'     => 'Gender is required.',
+            'program.required'    => 'Program / Course is required.',
         ]);
 
-        $rawStudentId = trim($validated['student_id']);
-        $normalizedId = \App\Support\StudentId::normalize($rawStudentId) ?? $rawStudentId;
-
-        $existing = StudentWhitelist::query()
-            ->where('student_id', $normalizedId)
-            ->orWhere('student_id', $rawStudentId)
-            ->first();
-
-        if ($existing) {
-            $existing->update([
-                'student_id'  => $normalizedId,
-                'first_name'  => trim($validated['first_name']),
-                'middle_name' => trim($validated['middle_name'] ?? ''),
-                'last_name'   => trim($validated['last_name']),
-                'gender'      => trim($validated['gender'] ?? '') ?: null,
-                'program'     => trim($validated['program'] ?? '') ?: null,
-                'email'       => trim($validated['email'] ?? '') ?: null,
+        $normalizedId = \App\Support\StudentId::normalize($validated['student_id']);
+        if ($normalizedId === null) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'student_id' => 'Student ID must follow the EVSU format YYYY-NNNNN (8 to 10 digits, e.g. 2022-10842).',
             ]);
-            $student = $existing;
-            $action = 'updated';
-        } else {
-            $student = StudentWhitelist::create([
-                'student_id'  => $normalizedId,
-                'first_name'  => trim($validated['first_name']),
-                'middle_name' => trim($validated['middle_name'] ?? ''),
-                'last_name'   => trim($validated['last_name']),
-                'gender'      => trim($validated['gender'] ?? '') ?: null,
-                'program'     => trim($validated['program'] ?? '') ?: null,
-                'email'       => trim($validated['email'] ?? '') ?: null,
-            ]);
-            $action = 'added to the official list';
         }
 
-        return redirect()->route('staff.students.index')
-            ->with('status', "Student {$normalizedId} ({$student->first_name} {$student->last_name}) {$action}.");
+        $firstName  = $this->collapseSpaces($validated['first_name']);
+        $middleName = $this->collapseSpaces($validated['middle_name'] ?? '');
+        $lastName   = $this->collapseSpaces($validated['last_name']);
+        $gender     = ucfirst(strtolower(trim($validated['gender'])));
+        $program    = $this->collapseSpaces($validated['program']);
+        $email      = trim($validated['email'] ?? '') ?: null;
+
+        $duplicateIdQuery = StudentWhitelist::query()->where('student_id', $normalizedId);
+        if ($ignoreStudent) {
+            $duplicateIdQuery->where('id', '!=', $ignoreStudent->id);
+        }
+
+        if ($duplicateIdQuery->exists()) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'student_id' => "Student ID {$normalizedId} already exists in the official list.",
+            ]);
+        }
+
+        $duplicatePerson = $this->findDuplicateIdentity(
+            $firstName,
+            $middleName,
+            $lastName,
+            $program,
+            $ignoreStudent?->id,
+        );
+
+        if ($duplicatePerson) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'student_id' => "Duplicate student record: {$duplicatePerson->last_name}, {$duplicatePerson->first_name}"
+                    .($duplicatePerson->middle_name ? " {$duplicatePerson->middle_name}" : '')
+                    ." ({$duplicatePerson->program}) already exists under Student ID {$duplicatePerson->student_id}.",
+            ]);
+        }
+
+        return [
+            'student_id'  => $normalizedId,
+            'first_name'  => $firstName,
+            'middle_name' => $middleName,
+            'last_name'   => $lastName,
+            'gender'      => $gender,
+            'program'     => $program,
+            'email'       => $email,
+        ];
+    }
+
+    private function findDuplicateIdentity(
+        string $firstName,
+        string $middleName,
+        string $lastName,
+        string $program,
+        ?int $ignoreId = null,
+    ): ?StudentWhitelist {
+        $norm = fn (?string $val) => mb_strtolower($this->collapseSpaces((string) $val), 'UTF-8');
+
+        $targetFirst  = $norm($firstName);
+        $targetMiddle = $norm($middleName);
+        $targetLast   = $norm($lastName);
+        $targetProg   = $norm($program);
+
+        $candidates = StudentWhitelist::query()
+            ->when($ignoreId !== null, fn ($q) => $q->where('id', '!=', $ignoreId))
+            ->whereRaw('LOWER(TRIM(last_name)) = ?', [$targetLast])
+            ->whereRaw('LOWER(TRIM(first_name)) = ?', [$targetFirst])
+            ->get();
+
+        foreach ($candidates as $candidate) {
+            $candProg = $norm($candidate->program);
+            if ($candProg !== '' && $targetProg !== '' && $candProg !== $targetProg) {
+                continue;
+            }
+
+            $candMiddle = $norm($candidate->middle_name);
+            if ($targetMiddle === '' || $candMiddle === '' || $targetMiddle === $candMiddle) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
+    private function collapseSpaces(string $value): string
+    {
+        return trim(preg_replace('/\s+/', ' ', $value) ?? '');
     }
 
     public function preview(Request $request, StudentWhitelistService $service): RedirectResponse
@@ -250,15 +340,42 @@ class StudentWhitelistController extends Controller
 
     private function filtered(Request $request): Builder
     {
+        $search  = trim($request->string('q')->toString());
+        $program = trim($request->string('program')->toString());
+
+        $programMatch = null;
+        if ($program !== '') {
+            $programMatch = \App\Models\Program::query()
+                ->where('code', $program)
+                ->orWhere('name', $program)
+                ->first(['code', 'name']);
+        }
+
         return StudentWhitelist::query()
-            ->when($request->filled('q'), function ($q) use ($request) {
-                $term = '%'.trim($request->string('q')->toString()).'%';
-                $q->where(function ($inner) use ($term) {
-                    $inner->where('student_id', 'like', $term)
-                        ->orWhere('first_name', 'like', $term)
-                        ->orWhere('last_name', 'like', $term)
-                        ->orWhere('program', 'like', $term)
-                        ->orWhere('email', 'like', $term);
+            ->when($search !== '', function ($q) use ($search) {
+                $tokens = preg_split('/[\s,]+/', $search, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+                foreach ($tokens as $token) {
+                    $term = '%'.$token.'%';
+                    $q->where(function ($inner) use ($term) {
+                        $inner->where('student_id', 'like', $term)
+                            ->orWhere('first_name', 'like', $term)
+                            ->orWhere('middle_name', 'like', $term)
+                            ->orWhere('last_name', 'like', $term)
+                            ->orWhere('program', 'like', $term)
+                            ->orWhere('email', 'like', $term);
+                    });
+                }
+            })
+            ->when($program !== '', function ($q) use ($program, $programMatch) {
+                $q->where(function ($inner) use ($program, $programMatch) {
+                    $inner->where('program', $program)
+                        ->orWhere('program', 'like', $program.' %');
+
+                    if ($programMatch) {
+                        $inner->orWhere('program', $programMatch->code)
+                            ->orWhere('program', 'like', $programMatch->code.' %')
+                            ->orWhere('program', 'like', '%'.$programMatch->name.'%');
+                    }
                 });
             });
     }
