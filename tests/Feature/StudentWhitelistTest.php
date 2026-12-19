@@ -76,6 +76,71 @@ class StudentWhitelistTest extends TestCase
         $this->assertSame('BSIT', $juan->program);
     }
 
+    public function test_saso_upload_prevents_duplicate_identities_and_conflicting_student_id_overwrites(): void
+    {
+        $this->seed();
+        $saso = User::factory()->create(['role' => UserRole::SasoOfficer]);
+
+        StudentWhitelist::query()->create([
+            'student_id'  => '2024-1001',
+            'first_name'  => 'Juan',
+            'middle_name' => 'R.',
+            'last_name'   => 'Dela Cruz',
+            'gender'      => 'Male',
+            'program'     => 'BSIT',
+            'email'       => 'juan.orig@evsu.edu.ph',
+        ]);
+
+        StudentWhitelist::query()->create([
+            'student_id'  => '2024-1005',
+            'first_name'  => 'Ana',
+            'middle_name' => 'G.',
+            'last_name'   => 'Lopez',
+            'gender'      => 'Female',
+            'program'     => 'BSIT',
+            'email'       => 'ana.orig@evsu.edu.ph',
+        ]);
+
+        // CSV includes:
+        // 1. Different student_id with the same name -> ALLOWED (different person!)
+        // 2. Existing student_id + same name (2024-1001, Juan) -> SKIPPED (cannot re-add or overwrite)
+        // 3. Conflicting person (Maria Santos) reusing 2024-1005 -> SKIPPED (cannot overwrite Ana)
+        // 4. Valid new student (Pedro Reyes, 2024-1003) -> ADDED
+        // 5. Duplicate row in same CSV by ID (2024-1003) -> SKIPPED
+        $csv = implode("\n", [
+            'student_id,first_name,middle_name,last_name,gender,program,email',
+            '2024-1002,Juan,r,Dela Cruz,Male,BSIT,juan.namesake@evsu.edu.ph',
+            '2024-1001,Juan,R.,Dela Cruz,Male,BSIT,juan.new@evsu.edu.ph',
+            '2024-1005,Maria,Perez,Santos,Female,BSIT,maria@evsu.edu.ph',
+            '2024-1003,Pedro,Alvarez,Reyes,Male,BSIT,pedro@evsu.edu.ph',
+            '2024-1003,Pedro,Alvarez,Reyes,Male,BSIT,pedro2@evsu.edu.ph',
+        ]);
+
+        $this->actingAs($saso)
+            ->post(route('staff.students.preview'), ['csv' => $this->csvFile($csv, 'dups.csv')])
+            ->assertRedirect(route('staff.students.preview.show'));
+
+        $this->actingAs($saso)
+            ->get(route('staff.students.preview.show'))
+            ->assertOk()
+            ->assertSeeText('Already in official list (2024-1001 — existing record kept)')
+            ->assertSeeText('Student ID 2024-1005 already belongs to Lopez, Ana G.')
+            ->assertSeeText('Duplicate Student ID in file (2024-1003)')
+            ->assertSeeText('Will add this student');
+
+        $token = session('student_list_preview')['token'];
+        $this->actingAs($saso)
+            ->post(route('staff.students.store'), ['preview_token' => $token])
+            ->assertRedirect(route('staff.students.index'))
+            ->assertSessionHas('status', 'Upload complete: 2 added, 0 updated, 3 skipped. Existing students were kept.');
+
+        $this->assertDatabaseCount('student_whitelist', 4);
+        $this->assertSame('juan.orig@evsu.edu.ph', StudentWhitelist::findByStudentId('2024-1001')?->email);
+        $this->assertSame('Ana', StudentWhitelist::findByStudentId('2024-1005')?->first_name);
+        $this->assertNotNull(StudentWhitelist::findByStudentId('2024-1002'));
+        $this->assertNotNull(StudentWhitelist::findByStudentId('2024-1003'));
+    }
+
     public function test_saso_can_upload_csv_with_unspaced_headers_and_banner_rows(): void
     {
         $this->seed();
@@ -164,16 +229,16 @@ class StudentWhitelistTest extends TestCase
             'program'     => 'BSIT',
         ])->assertSessionHasErrors('student_id');
 
-        // Adding same person with a different Student ID also rejects duplicate record
+        // Another student with the same name but a DIFFERENT Student ID is allowed
         $this->actingAs($saso)->post(route('staff.students.manual'), [
             'student_id'  => '2023-99882',
             'first_name'  => 'Carlos',
             'last_name'   => 'Mendoza',
             'gender'      => 'Male',
             'program'     => 'BSIT',
-        ])->assertSessionHasErrors('student_id');
+        ])->assertRedirect();
 
-        $this->assertEquals(1, StudentWhitelist::count());
+        $this->assertEquals(2, StudentWhitelist::count());
 
         // Editing via PATCH updates the record in place (including changing student_id without leaving a duplicate)
         $carlos = StudentWhitelist::where('student_id', '2023-99881')->firstOrFail();

@@ -18,52 +18,29 @@ class StudentWhitelistService
      */
     public function import(UploadedFile $file): array
     {
-        $rows = $this->readRows($file);
-        $extracted = $this->locateHeadersAndData($rows);
-        $map = $extracted['map'];
-        $dataRows = $extracted['rows'];
+        $summary = $this->evaluateUpload($file, persist: true);
 
-        $summary = ['added' => 0, 'updated' => 0, 'skipped' => 0];
-
-        DB::transaction(function () use ($dataRows, $map, &$summary) {
-            foreach ($dataRows as $row) {
-                if ($this->rowIsBlank($row)) {
-                    continue;
-                }
-
-                $parsed = $this->parseDataRow($row, $map);
-
-                if ($parsed['student_id'] === null || ! filled($parsed['first_name']) || ! filled($parsed['last_name'])) {
-                    $summary['skipped']++;
-                    continue;
-                }
-
-                $studentId = $parsed['student_id'];
-                $existing = StudentWhitelist::query()->where('student_id', $studentId)->first();
-                $wasNew = $existing === null;
-
-                StudentWhitelist::updateOrCreate(
-                    ['student_id' => $studentId],
-                    $parsed['payload']
-                );
-
-                if ($wasNew) {
-                    $summary['added']++;
-                } else {
-                    $summary['updated']++;
-                }
-            }
-        });
-
-        return $summary;
+        return [
+            'added'   => $summary['added'],
+            'updated' => $summary['updated'],
+            'skipped' => $summary['skipped'],
+        ];
     }
 
     /**
      * Read a file without saving it, so SASO can inspect the rows before importing.
      *
-     * @return array{added: int, updated: int, skipped: int, rows: list<array{student_id: string, first_name: string, middle_name: string, last_name: string, email: string, contact_number: string, result: string, note: string, payload: array<string, string>}>}
+     * @return array{added: int, updated: int, skipped: int, rows: list<array{student_id: string, first_name: string, middle_name: string, last_name: string, gender: string, program: string, email: string, contact_number: string, result: string, note: string, payload: array<string, string>}>}
      */
     public function preview(UploadedFile $file): array
+    {
+        return $this->evaluateUpload($file, persist: false);
+    }
+
+    /**
+     * @return array{added: int, updated: int, skipped: int, rows: list<array{student_id: string, first_name: string, middle_name: string, last_name: string, gender: string, program: string, email: string, contact_number: string, result: string, note: string, payload: array<string, string>}>}
+     */
+    private function evaluateUpload(UploadedFile $file, bool $persist): array
     {
         $rows = $this->readRows($file);
         $extracted = $this->locateHeadersAndData($rows);
@@ -71,51 +48,110 @@ class StudentWhitelistService
         $dataRows = $extracted['rows'];
 
         $summary = ['added' => 0, 'updated' => 0, 'skipped' => 0, 'rows' => []];
+        $seenIds = [];
 
-        foreach ($dataRows as $row) {
-            if ($this->rowIsBlank($row)) {
-                continue;
+        $run = function () use ($dataRows, $map, $persist, &$summary, &$seenIds): void {
+            foreach ($dataRows as $row) {
+                if ($this->rowIsBlank($row)) {
+                    continue;
+                }
+
+                $parsed = $this->parseDataRow($row, $map);
+                $studentId = $parsed['student_id'];
+
+                if ($studentId === null || ! filled($parsed['first_name']) || ! filled($parsed['last_name'])) {
+                    $summary['skipped']++;
+                    $summary['rows'][] = $this->previewRow($parsed, $studentId ?? '', null, 'skip', 'Missing student number or name');
+                    continue;
+                }
+
+                if (isset($seenIds[$studentId])) {
+                    $summary['skipped']++;
+                    $summary['rows'][] = $this->previewRow(
+                        $parsed,
+                        $studentId,
+                        null,
+                        'skip',
+                        "Duplicate Student ID in file ({$studentId})"
+                    );
+                    continue;
+                }
+
+                $seenIds[$studentId] = true;
+
+                $existing = StudentWhitelist::findByStudentId($studentId);
+                if ($existing) {
+                    $sameName = $existing->matchesIdentityName($parsed['first_name'], $parsed['middle_name'], $parsed['last_name']);
+                    $existingName = PersonName::formatLastFirst($existing->first_name, $existing->middle_name, $existing->last_name);
+                    $note = $sameName
+                        ? "Already in official list ({$studentId} — existing record kept)"
+                        : "Student ID {$studentId} already belongs to {$existingName}";
+
+                    $summary['skipped']++;
+                    $summary['rows'][] = $this->previewRow(
+                        $parsed,
+                        $studentId,
+                        $existing,
+                        'skip',
+                        $note
+                    );
+                    continue;
+                }
+
+                if ($persist) {
+                    StudentWhitelist::create(array_merge(
+                        ['student_id' => $studentId],
+                        $parsed['payload']
+                    ));
+                }
+
+                $summary['added']++;
+                $summary['rows'][] = $this->previewRow(
+                    $parsed,
+                    $studentId,
+                    null,
+                    'new',
+                    'Will add this student',
+                    $parsed['payload'],
+                );
             }
+        };
 
-            $parsed = $this->parseDataRow($row, $map);
-            $studentId = $parsed['student_id'];
-
-            if ($studentId === null || ! filled($parsed['first_name']) || ! filled($parsed['last_name'])) {
-                $summary['skipped']++;
-                $summary['rows'][] = [
-                    'student_id' => $studentId ?? '',
-                    'first_name' => $parsed['first_name'],
-                    'middle_name' => $parsed['middle_name'],
-                    'last_name' => $parsed['last_name'],
-                    'gender' => $parsed['gender'],
-                    'program' => $parsed['program'],
-                    'email' => $parsed['email'],
-                    'contact_number' => $parsed['contact_number'],
-                    'result' => 'skip',
-                    'note' => 'Missing student number or name',
-                    'payload' => [],
-                ];
-                continue;
-            }
-
-            $existing = StudentWhitelist::query()->where('student_id', $studentId)->first();
-            $summary[$existing ? 'updated' : 'added']++;
-            $summary['rows'][] = [
-                'student_id' => $studentId,
-                'first_name' => $parsed['first_name'],
-                'middle_name' => $parsed['middle_name'],
-                'last_name' => $parsed['last_name'],
-                'gender' => $parsed['gender'] !== '' ? $parsed['gender'] : (string) ($existing->gender ?? ''),
-                'program' => $parsed['program'] !== '' ? $parsed['program'] : (string) ($existing->program ?? ''),
-                'email' => $parsed['email'] !== '' ? $parsed['email'] : (string) ($existing->email ?? ''),
-                'contact_number' => $parsed['contact_number'] !== '' ? $parsed['contact_number'] : (string) ($existing->contact_number ?? ''),
-                'result' => $existing ? 'update' : 'new',
-                'note' => $existing ? 'Will update this student' : 'Will add this student',
-                'payload' => $parsed['payload'],
-            ];
+        if ($persist) {
+            DB::transaction($run);
+        } else {
+            $run();
         }
 
         return $summary;
+    }
+
+    /**
+     * @param  array{student_id: ?string, first_name: string, middle_name: string, last_name: string, gender: string, program: string, email: string, contact_number: string, payload: array<string, string>}  $parsed
+     * @param  array<string, string>  $payload
+     * @return array{student_id: string, first_name: string, middle_name: string, last_name: string, gender: string, program: string, email: string, contact_number: string, result: string, note: string, payload: array<string, string>}
+     */
+    private function previewRow(
+        array $parsed,
+        string $studentId,
+        ?StudentWhitelist $existing,
+        string $result,
+        string $note,
+        array $payload = [],
+    ): array {
+        return [
+            'student_id'     => $studentId,
+            'first_name'     => $parsed['first_name'],
+            'middle_name'    => $parsed['middle_name'],
+            'last_name'      => $parsed['last_name'],
+            'gender'         => $parsed['gender'] !== '' ? $parsed['gender'] : (string) ($existing->gender ?? ''),
+            'program'        => $parsed['program'] !== '' ? $parsed['program'] : (string) ($existing->program ?? ''),
+            'email'          => $parsed['email'] !== '' ? $parsed['email'] : (string) ($existing->email ?? ''),
+            'contact_number' => $parsed['contact_number'] !== '' ? $parsed['contact_number'] : (string) ($existing->contact_number ?? ''),
+            'result'         => $result,
+            'note'           => $note,
+            'payload'        => $payload,
+        ];
     }
 
     /**
@@ -134,9 +170,10 @@ class StudentWhitelistService
         $program = isset($map['program']) ? mb_substr($this->cell($row, $map['program']), 0, 100, 'UTF-8') : '';
         $parts = $this->namePartsFromRow($row, $map);
 
-        $firstName = mb_substr($this->cleanUtf8($parts['first_name'] ?? ''), 0, 100, 'UTF-8');
-        $middleName = mb_substr($this->cleanUtf8($parts['middle_name'] ?? ''), 0, 100, 'UTF-8');
-        $lastName = mb_substr($this->cleanUtf8($parts['last_name'] ?? ''), 0, 100, 'UTF-8');
+        $firstName = mb_substr(PersonName::collapse($this->cleanUtf8($parts['first_name'] ?? '')), 0, 100, 'UTF-8');
+        $middleRaw = $this->cleanUtf8($parts['middle_name'] ?? '');
+        $middleName = mb_substr(PersonName::normalizeMiddle($middleRaw) ?? '', 0, 100, 'UTF-8');
+        $lastName = mb_substr(PersonName::collapse($this->cleanUtf8($parts['last_name'] ?? '')), 0, 100, 'UTF-8');
 
         $payload = [
             'first_name' => $firstName,

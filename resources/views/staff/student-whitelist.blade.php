@@ -226,7 +226,7 @@
                         @error('email') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                     </div>
                 </div>
-                <p class="text-xs text-maroon-900/50">Fields marked <span class="text-red-600">*</span> are required. Duplicate Student IDs or duplicate student records are not allowed.</p>
+                <p class="text-xs text-maroon-900/50">Fields marked <span class="text-red-600">*</span> are required. Duplicate Student IDs are not allowed.</p>
                 <div class="mt-5 flex justify-end gap-2 border-t border-maroon-900/10 pt-4">
                     <button type="button" onclick="closeModal()"
                             class="rounded-lg border border-maroon-900/15 bg-white px-4 py-2 text-sm font-semibold text-maroon-700 hover:bg-cream-50">

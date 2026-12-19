@@ -142,26 +142,6 @@ class StudentWhitelistController extends Controller
             ]);
         }
 
-        $duplicatePerson = $this->findDuplicateIdentity(
-            $firstName,
-            $middleName,
-            $lastName,
-            $program,
-            $ignoreStudent?->id,
-        );
-
-        if ($duplicatePerson) {
-            $formattedName = \App\Support\PersonName::formatLastFirst(
-                $duplicatePerson->first_name,
-                $duplicatePerson->middle_name,
-                $duplicatePerson->last_name,
-            );
-
-            throw \Illuminate\Validation\ValidationException::withMessages([
-                'student_id' => "Duplicate student record: {$formattedName} ({$duplicatePerson->program}) already exists under Student ID {$duplicatePerson->student_id}.",
-            ]);
-        }
-
         return [
             'student_id'  => $normalizedId,
             'first_name'  => $firstName,
@@ -171,41 +151,6 @@ class StudentWhitelistController extends Controller
             'program'     => $program,
             'email'       => $email,
         ];
-    }
-
-    private function findDuplicateIdentity(
-        string $firstName,
-        string $middleName,
-        string $lastName,
-        string $program,
-        ?int $ignoreId = null,
-    ): ?StudentWhitelist {
-        $norm = fn (?string $val) => mb_strtolower(\App\Support\PersonName::collapse($val), 'UTF-8');
-
-        $targetFirst  = $norm($firstName);
-        $targetMiddle = $norm(\App\Support\PersonName::normalizeMiddle($middleName));
-        $targetLast   = $norm($lastName);
-        $targetProg   = $norm($program);
-
-        $candidates = StudentWhitelist::query()
-            ->when($ignoreId !== null, fn ($q) => $q->where('id', '!=', $ignoreId))
-            ->whereRaw('LOWER(TRIM(last_name)) = ?', [$targetLast])
-            ->whereRaw('LOWER(TRIM(first_name)) = ?', [$targetFirst])
-            ->get();
-
-        foreach ($candidates as $candidate) {
-            $candProg = $norm($candidate->program);
-            if ($candProg !== '' && $targetProg !== '' && $candProg !== $targetProg) {
-                continue;
-            }
-
-            $candMiddle = $norm(\App\Support\PersonName::normalizeMiddle($candidate->middle_name));
-            if ($targetMiddle === '' || $candMiddle === '' || $targetMiddle === $candMiddle) {
-                return $candidate;
-            }
-        }
-
-        return null;
     }
 
     public function preview(Request $request, StudentWhitelistService $service): RedirectResponse

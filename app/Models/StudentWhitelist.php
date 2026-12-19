@@ -77,4 +77,23 @@ class StudentWhitelist extends Model
 
         return static::query()->whereRaw('LOWER(email) = ?', [$email])->first();
     }
+
+    public function matchesIdentityName(string $firstName, ?string $middleName, string $lastName): bool
+    {
+        $norm = fn (?string $val) => mb_strtolower(PersonName::collapse($val), 'UTF-8');
+
+        $targetFirst  = $norm($firstName);
+        $targetLast   = $norm($lastName);
+        $dbFirst      = $norm($this->first_name);
+        $dbLast       = $norm($this->last_name);
+
+        if ($targetLast !== $dbLast || $targetFirst !== $dbFirst) {
+            return false;
+        }
+
+        $targetMiddle = $norm(PersonName::normalizeMiddle($middleName));
+        $dbMiddle     = $norm(PersonName::normalizeMiddle($this->middle_name));
+
+        return $targetMiddle === '' || $dbMiddle === '' || $targetMiddle === $dbMiddle;
+    }
 }
